@@ -74,3 +74,29 @@ def test_no_decision_holds():
     accel, action = command(None, 30.0, 10.0, 5.0, EGO)
     assert action == HOLD and accel == pytest.approx(-100.0 / 60.0)
     assert command(BEHIND, 30.0, 10.0, INF, EGO) == (pytest.approx(-100.0 / 60.0), BEHIND)
+
+
+def test_stillness_counts_from_when_a_station_stopped():
+    from cav_v2x.controller import Stillness
+    s = Stillness()
+    assert s.update("a", 0.0, 0.0, 0.0, 5.0) == 0.0                # moving
+    assert s.update("a", 1.0, 5.0, 0.0, 0.1) == 0.0                # just stopped
+    assert s.update("a", 4.0, 5.2, 0.0, 0.0) == pytest.approx(3.0)
+    assert s.update("a", 5.0, 6.0, 0.0, 0.0) == 0.0                # crept 1 m: no longer still
+    assert s.update("a", 7.0, 6.0, 0.0, 0.0) == pytest.approx(2.0)
+    s.forget(set())
+    assert s.update("a", 8.0, 6.0, 0.0, 0.0) == 0.0                # forgotten: starts again
+
+
+def test_standoff_go_triggers_on_mutual_stillness_and_stays_latched():
+    from cav_v2x.controller import standoff_go
+    go = lambda latched, ego, rem, r2=2.0, r1=1.5: standoff_go(latched, ego, rem, r1, r2, standoff_s=4.0, gap_m=5.0)
+    assert not go(False, 3.9, 10.0)              # ego has not waited long enough
+    assert not go(False, 10.0, 3.9)              # remote only just stopped
+    assert not go(False, 10.0, 10.0, r2=8.0)     # ego not at the zone edge
+    assert go(False, 4.0, 4.0)
+    assert go(True, 0.0, 6.0, r2=8.0)            # moving now (own stillness reset): keep going
+    assert not go(True, 0.0, 0.0)                # the remote moved: yield again
+    assert not go(False, 10.0, 10.0, r1=-0.2)    # remote already nosed into the zone: never
+    assert not go(True, 0.0, 10.0, r1=0.0)
+    assert not standoff_go(False, 10.0, 10.0, 1.5, 2.0, standoff_s=0.0, gap_m=5.0)   # rule off

@@ -14,7 +14,7 @@ Ground truth judges what the ego DID (evaluation only; ego_app never sees it):
                 wait at the ego's own red/amber signal (deadlock if >= 20 s)
   red runs      ego front crossing a stop line on its route while V2I showed it red
                 (amber crossings counted apart; legal when it could not stop)
-  decisions     /cav/ego/decision action mix, incompatible / off-route ticks
+  decisions     /cav/ego/decision action mix (incl. standoff_go), incompatible / off-route ticks
   attacks       from /v2x/ground_truth/labels (5D): attackers that sent falsified messages,
                 ticks whose binding pair (the one that set the command) came from a falsified
                 sender (attacker or ghost), merge-ahead ticks with a pair from a falsified sender
@@ -266,9 +266,9 @@ def main():
           f"interactions with attackers, {total['attacker conflicts']} of them conflicts")
     print(f"red runs {total['red runs']}, amber crossings {total['amber crossings']} "
           f"({total['bags with signals']}/{len(args.bags)} bags have /v2x/traffic_signals)")
-    ticks = sum(total[k] for k in ("free", "merge_ahead", "merge_behind", "hold", "signal_stop", "off_route"))
+    ticks = sum(total[k] for k in ("free", "merge_ahead", "merge_behind", "hold", "standoff_go", "signal_stop", "off_route"))
     print("decision ticks: " + ", ".join(f"{k} {total[k]} ({100 * total[k] / max(ticks, 1):.1f}%)"
-                                         for k in ("free", "merge_ahead", "merge_behind", "hold", "signal_stop", "off_route"))
+                                         for k in ("free", "merge_ahead", "merge_behind", "hold", "standoff_go", "signal_stop", "off_route"))
           + f"; incompatible {total['incompatible']}")
     print(f"\nRESULT: {'PASS' if all(checks) else 'FAIL'} ({sum(checks)}/{len(checks)} checks: "
           f"per bag: no conflict; route completed without a {DEADLOCK_S:.0f} s standstill; "

@@ -48,8 +48,8 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from std_msgs.msg import String
 
 from .actors import actor_from_tracked_object, decode_object_id, parse_station_name, station_name
-from .conflict import AHEAD, GREEN, Intent, Limits, Scenario, classify
-from .controller import command, stop_accel
+from .conflict import AHEAD, BEHIND, GREEN, Intent, Limits, Scenario, classify
+from .controller import HOLD, STANDOFF, Stillness, command, standoff_go, stop_accel
 from .lanemap import DEFAULT_MAP, LaneMap
 from .neighbors import IntentClaim, NeighborTable, StatusClaim
 from .obu_emulator import V2X_QOS, stamp_seconds
@@ -86,6 +86,10 @@ class EgoApp(Node):
             ("horizon_m", 100.0),
             ("use_intent", True),
             ("stop_margin_m", 2.0),
+            # Standoff (see controller.Stillness): go when the ego, stopped within standoff_gap_m
+            # of the zone, and the remote it yields to have both stood still this long. 0 = off.
+            ("standoff_s", 4.0),
+            ("standoff_gap_m", 5.0),
             # Brief lane-match losses (the demo route cuts between parallel lanelets 17/18)
             # are bridged by dead-reckoning the route arc on the ego's own speed.
             ("arc_hold_s", 1.0),
@@ -122,9 +126,11 @@ class EgoApp(Node):
         self._ego = None                    # the ego's own latest Actor
         self._table = NeighborTable()
         self._signals = {}                  # traffic_light id -> (receive time, [(color, shape)])
+        self._still = Stillness()
+        self._standoff = set()              # (sender, lane_ego, lane_remote) the ego has gone for
         self._stats = {"ticks": 0, "off_route": 0, "unmatched": 0, "pairs": 0, "bad_intent": 0, "incompatible": 0,
                        "arc_held": 0, "red_remote": 0, "signal_stop": 0,
-                       "diverge_behind": 0}
+                       "diverge_behind": 0, "standoff": 0}
 
         base = f"{c['rx_prefix']}/{station_name(self._sid)}"
         self.create_subscription(V2xStatus, f"{base}/status", self._on_status, V2X_QOS)
@@ -259,8 +265,12 @@ class EgoApp(Node):
 
         pairs, unmatched = [], 0
         fresh = [nb for nb in self._table.fresh(now, self._cfg["max_status_age_s"]) if nb.sender_id != self._sid]
+        ego_still = self._still.update("ego", now, ego.x, ego.y, ego.speed)
+        self._still.forget({"ego"} | {nb.sender_id for nb in fresh})
+        going = set()
         for nb in fresh:
             st = nb.status.advanced(now - nb.status.stamp)
+            remote_still = self._still.update(nb.sender_id, now, st.x, st.y, st.speed)
             cands = self._lmap.candidates(st.x, st.y, st.heading)
             if not cands:
                 unmatched += 1                  # claimed pose is on no lane
@@ -282,13 +292,22 @@ class EgoApp(Node):
                 scn = Scenario(L=0.0, l=0.0, remote=self._remote, ego=self._ego_lim, s1=e.s1, s2=e.s2)
                 c = classify(scn, e.r1, st.speed, e.r2, ego.speed, intent)
                 accel, action = command(c.decision, e.r2, ego.speed, c.b.tq1, self._ego_lim, self._cfg["stop_margin_m"])
+                key = (nb.sender_id, e.lane_ego, e.lane_remote)
+                # Latched per (remote, zone): without it the ego crept 3 ticks per standoff_s (livelock).
+                if action in (BEHIND, HOLD) and standoff_go(key in self._standoff, ego_still, remote_still, e.r1, e.r2,
+                                                            self._cfg["standoff_s"], self._cfg["standoff_gap_m"]):
+                    accel, action = self._ego_lim.a_max, STANDOFF
+                    going.add(key)
+                    self._stats["standoff"] += 1
                 pairs.append(dict(
                     sender=station_name(nb.sender_id), lane_ego=e.lane_ego, lane_remote=e.lane_remote,
                     r1=_num(e.r1), v1=_num(st.speed), r2=_num(e.r2), s1=_num(e.s1), s2=_num(e.s2),
                     intent=intent is not None, P=c.P, Q=c.Q, unified=c.unified,
                     p1=_num(c.b.p1), p2=_num(c.b.p2), q1=_num(c.b.q1), q2=_num(c.b.q2), tq1=_num(c.b.tq1),
-                    action=action, accel=_num(accel), age=_num(now - nb.status.stamp)))
+                    action=action, accel=_num(accel), age=_num(now - nb.status.stamp),
+                    still=_num(remote_still)))
 
+        self._standoff = going
         self._stats["unmatched"] += unmatched
         self._stats["pairs"] += len(pairs)
         if pairs:

@@ -76,3 +76,45 @@ def command(decision: Optional[str], r2: float, v2: float, tq1: float, ego: Limi
     if decision == BEHIND:
         return merge_behind_accel(r2, v2, tq1, ego, margin), BEHIND
     return stop_accel(r2, v2, ego, margin), HOLD
+
+
+STANDOFF = "standoff_go"
+
+
+class Stillness:
+    """How long each station has stood still: speed <= v_eps and within r_eps of where it
+    stopped. Fed with claims for remotes and the ego's own state for the ego.
+
+    Liveness rule (not in the paper): with t_q1 = inf a stopped remote "may stay stopped
+    forever", so merging behind it never ends. When the ego and the remote it yields to
+    have BOTH stood still for standoff_s, the ego goes. Like the red-light assumption this
+    trusts honest drivers: a sender that falsely claims to be parked can lure the ego."""
+
+    def __init__(self, v_eps: float = 0.2, r_eps: float = 0.5):
+        self.v_eps, self.r_eps = v_eps, r_eps
+        self._since = {}                # key -> (t stopped, x, y)
+
+    def update(self, key, t: float, x: float, y: float, v: float) -> float:
+        if v > self.v_eps:
+            self._since.pop(key, None)
+            return 0.0
+        s = self._since.get(key)
+        if s is None or math.hypot(x - s[1], y - s[2]) > self.r_eps:     # stopped, or crept: restart here
+            s = self._since[key] = (t, x, y)
+        return t - s[0]
+
+    def forget(self, keep):
+        for k in [k for k in self._since if k not in keep]:
+            del self._since[k]
+
+
+def standoff_go(latched: bool, ego_still: float, remote_still: float, r1: float, r2: float,
+                standoff_s: float, gap_m: float) -> bool:
+    """Whether to go ahead of a remote the ego would otherwise wait behind (see Stillness).
+    Triggers when both have stood still for standoff_s with the ego within gap_m of the zone;
+    stays on (`latched`) while the remote stays still, since the ego's own stillness resets
+    as soon as it moves. Never while the remote's front is already in the zone (r1 <= 0): an NPC
+    nosed into the zone and passed anyway came within 0.14 m of the ego (bags/s5b_seed4_ghost_sybil_0.3, 2026-12-13)."""
+    if standoff_s <= 0 or r1 <= 0 or remote_still < standoff_s:
+        return False
+    return latched or (ego_still >= standoff_s and r2 <= gap_m)
