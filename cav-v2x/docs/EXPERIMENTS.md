@@ -26,6 +26,9 @@ on the workstation.
 
 | ID | Results date | Step | Runs | Code commit | Validator result | Report section |
 |---|---|---|---|---|---|---|
+| s5 | 2026-12-13 | Standoff rule (final) | 13 | `31c5899a` | 0 conflicts, 0 red runs; rule fired 0 times | V-M |
+| s5b | 2026-12-13 | Standoff rule (latched, no zone check) | 4 kept | uncommitted | 1 conflict (the reason for the zone check) | V-M |
+| s5a | 2026-12-12 | Standoff rule (unlatched) | 13 | uncommitted | livelock in `s5a_seed3_honest` | V-M |
 | e5 | 2026-12-12 | 5E | 3 | `415edb49`, `4da60288` | see entry (no route can finish in 120 s) | V-L |
 | l5+8 | 2026-12-12 | 5D-L (accidental) | 4 | before `d9edc512` | 3 route failures (part of 33/36) | V-K |
 | l5 | 2026-12-12 | 5D-L | 8 | `d9edc512` | 33/36 over all `l5_*` (failures are the +8 runs) | V-K |
@@ -33,6 +36,62 @@ on the workstation.
 | c5w | 2026-12-09 | 5C part 2 | 8 | `2e6c1533` | 24/24 | V-I |
 | c5v | 2026-12-09 | 5C part 2 (intermediate) | not recorded | uncommitted | not used | V-I |
 | c5 | 2026-12-09 | 5C part 1 | 8 | `d7ed9eb4` (from memory, consistent with file times; validator `2e6c1533`) | 12/16 | V-H |
+
+## s5: standoff rule, final code
+
+- **Common conditions (s5a, s5b, s5):** Dense scene, V2I on, `use_intent` true, 300 s, run with
+  `tools/run_experiment.sh`; bags zstd-compressed. The rule: if the ego is stopped within
+  `standoff_gap_m` (5.0 m) of the zone, and both it and the remote it yields to have stood still
+  (claims: speed at most 0.2 m/s, position within 0.5 m) for `standoff_s` (4.0 s), the ego goes
+  (action `standoff_go`, at `a_max`). `standoff_s: 0` turns it off and reproduces every earlier batch.
+  It is a liveness fix for the no-defence ego, not a defence; like the red-light rule it trusts honest
+  drivers, so a sender falsely claiming to be parked can lure the ego (attack surface for step 5H).
+- **Code:** `31c5899a` (latched per (remote, ego lane, remote lane) while the remote stays still;
+  never when the remote's front is already in the zone, `r1 <= 0`). Tests: pytest 94 passed.
+- **Bags (13):** `bags/s5_seed{1..4}_honest`, `bags/s5_seed4_const_pos_offset_0.1`,
+  `bags/s5_seed{1..4}_ghost_sybil_{0.1,0.3}`.
+  - 9 come from the latched run of 2026-12-13 (see s5b), in which the rule never fired, so the final
+    code makes the same decisions; a scan of `standoff_go` pairs per bag confirms this.
+  - 4 are reruns with the final code: seed 1 ghost 0.1 and 0.3, seed 2 ghost 0.3, seed 4 ghost 0.3.
+- **Commands:** `PREFIX=s5 ATTACKS=none FRACS=0.0 TAG=honest tools/run_experiment.sh`,
+  `SEEDS=4 PREFIX=s5 ATTACKS=const_pos_offset FRACS=0.1 tools/run_experiment.sh`,
+  `PREFIX=s5 ATTACKS=ghost_sybil tools/run_experiment.sh`; reruns:
+  `SEEDS=1 PREFIX=s5 ATTACKS=ghost_sybil tools/run_experiment.sh` and
+  `SEEDS="2 4" PREFIX=s5 ATTACKS=ghost_sybil FRACS=0.3 tools/run_experiment.sh`.
+- **Validator:** `./dev.sh python3 tools/check_closed_loop.py bags/s5_*` (after decompressing); it now
+  also counts `standoff_go` ticks.
+- **Result:** honest 4/4 routes completed in 150 s, no conflicts. The 5D deadlock case (seed 4,
+  `const_pos_offset` 0.1) completed in 154 s. `ghost_sybil` 0.1: 4/4 completed (5D: 3/4); 0.3: 1/4
+  (5D: 0/4), so ghosts still block the ego. No conflicts and no red runs in all 13.
+- **Caveats:** `standoff_go` fired **0 times** in this batch. The 5D deadlock did not recur because the
+  traffic differed, so the rule is supported by unit tests and by the 5D geometry (npc36 at
+  `r1` = 1.37 m > 0 would trigger it), not yet by a closed-loop standoff it resolved. At the junction
+  of lanelet 361 against 358/486, where standoffs recur, an NPC waiting to turn noses into the zone,
+  so the ego correctly keeps waiting: that deadlock is now the safe outcome, not fixed.
+
+## s5b: standoff rule, latched, without the zone check
+
+- **Code:** uncommitted predecessor of `31c5899a`: latched, but without the `r1 > 0` condition.
+- **Bags kept (4):** `bags/s5b_seed1_ghost_sybil_{0.1,0.3}`, `bags/s5b_seed2_ghost_sybil_0.3`,
+  `bags/s5b_seed4_ghost_sybil_0.3`. The other 9 bags of this run became part of s5.
+- **Result:** one **conflict**, in `s5b_seed4_ghost_sybil_0.3` at t = 163.6 s, lanes (361, 358),
+  1.5 s overlap. npc47, a `ghost_sybil` attacker whose own status was true, was stopped at a green
+  light (group 1529) with its front 1.1 m inside the zone, waiting to turn right across the ego's
+  straight path (Shinjuku drives on the left). The rule sent the ego past it: body gap 0.14 m from
+  ground truth (1.9 m widths assumed), nearly head-on at 164°, centre distance 2.66 m. A real
+  near-miss, not an artifact of the zone definition. Fix: never go when `r1 <= 0`.
+
+## s5a: standoff rule, first version (unlatched)
+
+- **Code:** uncommitted predecessor of `31c5899a`, without the latch.
+- **Bags (13):** `bags/s5a_seed{1..4}_honest`, `bags/s5a_seed4_const_pos_offset_0.1`,
+  `bags/s5a_seed{1..4}_ghost_sybil_{0.1,0.3}`.
+- **Commands:** as the first three of s5 (prefix `s5`), then the bags were renamed `s5` to `s5a`.
+- **Result:** a **livelock**. In `s5a_seed3_honest` the ego crept 3 ticks every 4 s, 29 times in a
+  row, behind npc14 at lanes 361 against 358/486, gaining about 4 cm each time, and never finished.
+  Cause: the ego's own stillness resets as soon as it moves. Fix: the latch.
+- **Run gaps:** the machine restarted during the batch; seeds 3 and 4 of `ghost_sybil` were rerun and
+  the partial bag deleted.
 
 ## e5: multiple receivers
 

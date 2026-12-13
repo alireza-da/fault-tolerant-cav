@@ -39,6 +39,14 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > all receivers the channel evaluates 31 times as many links and uses about 64% of one core (70% under
 > equivocation), and the ego's decisions are unchanged. Only the ego's inbox is recorded. See the
 > testbed report, Sections IV-I and V-L, and `EXPERIMENTS.md` (batch e5). The next step is 5.F.
+>
+> Status update, 2026-12-13: a standoff rule for the baseline ego (commit 31c5899a) fixes the honest
+> deadlock of 5D: when the ego and the remote it yields to have both stood still for 4 s within 5 m of
+> the zone, the ego goes, unless the remote is already in the zone. It is a liveness fix, not a
+> defence, and it trusts honest drivers (a false "parked" claim can lure the ego; relevant to 5.H). Two
+> earlier versions failed: a livelock without the latch (s5a) and a near-miss without the zone check
+> (s5b). In the final batch (s5) the rule never fired, so it is backed by tests and the 5D geometry,
+> not yet by a resolved standoff. See the testbed report, Sections IV-J and V-M, and `EXPERIMENTS.md`.
 
 ---
 

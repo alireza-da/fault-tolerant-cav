@@ -64,9 +64,9 @@
 
 \author{Alireza~Davoodi%
 \thanks{A. Davoodi is with Shiraz University of Technology, Shiraz, Iran. This report is part of the author's MSc thesis work, supervised by Dr. Omid Boushehrian.}%
-\thanks{Revision 2026-12-12. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{4da60288}.}}
+\thanks{Revision 2026-12-13. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{31c5899a}.}}
 
-\markboth{Technical Report, Revision 2026-12-12}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
+\markboth{Technical Report, Revision 2026-12-13}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
 
 \maketitle
 
@@ -93,7 +93,7 @@ The report presents the architecture of the testbed and the reasons for its main
 Platform problems met while bringing up AWSIM and Autoware on Linux are recorded in a companion technical note~\cite{davoodi2026platform}. This report refers to them by their stable issue numbers (Issue~04 to Issue~19).
 
 \begin{table}[!t]
-\caption{Progress of the Testbed at Revision 2026-12-12}
+\caption{Progress of the Testbed at Revision 2026-12-13}
 \label{tab:progress}
 \centering
 \footnotesize
@@ -688,6 +688,18 @@ Until step 5E, only the ego had an inbox, so equivocation, which sends different
 \item A defect found before the final runs: inboxes of despawned NPCs stayed in the wildcard set and inflated the count of unknown receivers to \num{532000}. It was fixed, the affected runs were deleted and repeated, and \texttt{test/\allowbreak{}test\_\allowbreak{}receivers.\allowbreak{}py} covers it (\texttt{pytest}: 92 passed).
 \end{itemize}
 
+\subsection{Standoff Rule for the Baseline Ego}
+\label{sec:impl-standoff}
+
+In one run of step 5D (\texttt{d5\_\allowbreak{}seed4\_\allowbreak{}const\_\allowbreak{}pos\_\allowbreak{}offset\_\allowbreak{}0.1}) the ego stopped \SI{2}{\metre} before a zone, yielding to the honest npc36, which itself stood \SI{1.37}{\metre} before the zone. With $v_1 = 0$, $t_{q1} = \infty$, so merging behind never ends, and the NPC waited for the ego: a deadlock of \SI{145}{\second}. Commit \texttt{31c5899a} adds a standoff rule to the trusting ego. It is a liveness fix for the no-defence baseline, not a defence.
+\begin{itemize}
+\item If the ego is stopped within \texttt{standoff\_\allowbreak{}gap\_\allowbreak{}m} (\SI{5.0}{\metre}) of the zone, and both the ego and the remote it yields to have stood still for \texttt{standoff\_\allowbreak{}s} (\SI{4.0}{\second}), the ego goes, at $a_{\mathrm{max}}$, with the action \texttt{standoff\_\allowbreak{}go}. Standing still is judged from the claims: a speed of at most \SI{0.2}{\metre\per\second} and a position within \SI{0.5}{\metre}.
+\item The decision is latched per (remote, ego lane, remote lane) while the remote stays still, and it never applies while the front of the remote is already in the zone ($r_1 \leq 0$).
+\item \texttt{standoff\_\allowbreak{}s} $= 0$ turns the rule off and reproduces every earlier batch.
+\item Like the red-light rule (Section~\ref{sec:impl-signals}), it trusts honest drivers: a sender that falsely claims to be parked can lure the ego, which is an attack surface for step 5H.
+\end{itemize}
+The latch and the zone check were added after closed-loop runs exposed a livelock and a conflict (Section~\ref{sec:res-standoff}). Unit tests cover the trigger, the latch, a remote in the zone and the switch-off (\texttt{pytest}: 94 passed), and the validator counts \texttt{standoff\_\allowbreak{}go} ticks.
+
 % =====================================================================
 \section{Verification and Results}
 \label{sec:results}
@@ -1229,7 +1241,7 @@ Total & & & 638 & 143 & \SI{1.35}{\second} & & 18 of 24 \\
 \begin{itemize}
 \item \texttt{ghost\_\allowbreak{}sybil}: the ego yields (merge behind, $t_{q1} = \infty$) to a stopped ghost, or holds for an attacker, until the run ends. With seed 4 and fraction 0.3 the attacker npc45 and its ghosts blocked the ego from the start, so the run had no interaction at all.
 \item \texttt{intent\_\allowbreak{}shift}: all routes completed; fake intents set the command in only 2 to 233 ticks per run.
-\item \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset}: the offset of \SI{25}{\metre} along the world $x$ axis (the default of \texttt{AttackParams}, not along the heading) places most claims on no lane, so the attacker mostly drops out of the view of the ego. The one incomplete run (seed 4, fraction 0.1) is not an attack effect but an honest standoff: from $t = \SI{155}{\second}$ to the end, the honest npc36 and the ego both stood about \SI{2}{\metre} from the same zone, each yielding to the other. This deadlock mode on honest traffic did not occur in the four seeds of step 5C.
+\item \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset}: the offset of \SI{25}{\metre} along the world $x$ axis (the default of \texttt{AttackParams}, not along the heading) places most claims on no lane, so the attacker mostly drops out of the view of the ego. The one incomplete run (seed 4, fraction 0.1) is not an attack effect but an honest standoff: from $t = \SI{155}{\second}$ to the end, the honest npc36 and the ego both stood about \SI{2}{\metre} from the same zone, each yielding to the other. This deadlock mode on honest traffic did not occur in the four seeds of step 5C; it led to the standoff rule (Sections~\ref{sec:impl-standoff} and~\ref{sec:res-standoff}).
 \item In the run with seed 1, \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} and fraction 0.3, all 2270 off-route ticks come after the end of the route (arc \SI{615.5}{\metre}) and are harmless.
 \end{itemize}
 
@@ -1300,6 +1312,41 @@ Node & Ego only & All & All, equivocation \\
 
 The resident memory was approximately \SI{53}{\mega\byte} per node and \SI{165}{\mega\byte} for \texttt{ego\_\allowbreak{}app}. These figures come from one seed and \SI{120}{\second}, and the CPU values are lifetime averages from \texttt{ps}, sampled every \SI{20}{\second}.
 
+\subsection{Standoff Rule: Closed-Loop Runs}
+\label{sec:res-standoff}
+
+\subsubsection{Conditions}
+Three batches, each in the Dense scene with V2I on, intents on and \SI{300}{\second} per run, recorded with \texttt{tools/\allowbreak{}run\_\allowbreak{}experiment.\allowbreak{}sh}: the four honest seeds, the deadlock case of step 5D (seed 4, \texttt{const\_\allowbreak{}pos\_\allowbreak{}offset}, 0.1), and \texttt{ghost\_\allowbreak{}sybil} at 0.1 and 0.3 on seeds 1 to 4. The commands and bags of each batch are in the experiment log of the repository (\texttt{docs/\allowbreak{}EXPERIMENTS.\allowbreak{}md}, batches \texttt{s5a}, \texttt{s5b} and \texttt{s5}).
+
+\subsubsection{First Version: Livelock}
+Without the latch (batch \texttt{s5a}, 13 runs), the ego in \texttt{s5a\_\allowbreak{}seed3\_\allowbreak{}honest} crept forward for three ticks every \SI{4}{\second}, 29 times in a row, behind npc14 at lanelet 361 against 358/486, gaining approximately \SI{4}{\centi\metre} each time, and never completed the route: its own stillness reset as soon as it moved.
+
+\subsubsection{Second Version: Conflict}
+With the latch but without the zone check (batch \texttt{s5b}), \texttt{s5b\_\allowbreak{}seed4\_\allowbreak{}ghost\_\allowbreak{}sybil\_\allowbreak{}0.3} had a conflict at $t = \SI{163.6}{\second}$ on lanes (361, 358), with an overlap of \SI{1.5}{\second}. The NPC npc47, a \texttt{ghost\_\allowbreak{}sybil} attacker whose own status was true, stood at a green light (group 1529) with its front \SI{1.1}{\metre} inside the zone, waiting to turn right across the straight path of the ego (traffic in the Shinjuku map drives on the left). The rule sent the ego past it. From the ground truth, the bodies came within \SI{0.14}{\metre} (assuming widths of \SI{1.9}{\metre}), passing nearly head-on at \SI{164}{\degree}, with a center distance of \SI{2.66}{\metre}. This is a real near-miss, not an artifact of the zone definition, and it led to the rule that the ego never goes when $r_1 \leq 0$.
+
+\subsubsection{Final Version}
+Batch \texttt{s5} (13 runs, commit \texttt{31c5899a}) consists of nine runs from the latched batch, in which the rule never fired, so the final code makes the same decisions (a scan of the \texttt{standoff\_\allowbreak{}go} pairs per bag confirms this), and four reruns with the final code (seed 1 \texttt{ghost\_\allowbreak{}sybil} 0.1 and 0.3, seeds 2 and 4 \texttt{ghost\_\allowbreak{}sybil} 0.3). Table~\ref{tab:s5} compares it with step 5D. There were no conflicts and no red runs in any of the 13 runs.
+
+\begin{table}[!t]
+\caption{Routes Completed With the Standoff Rule (Batch \texttt{s5}) Against Step 5D}
+\label{tab:s5}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Ycc@{}}
+\toprule
+Runs & Step 5D & With the rule \\
+\midrule
+Honest, seeds 1--4 & -- & 4 of 4 (\SI{150}{\second}) \\
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} 0.1, seed 4 & no (deadlock) & yes (\SI{154}{\second}) \\
+\texttt{ghost\_\allowbreak{}sybil} 0.1, seeds 1--4 & 3 of 4 & 4 of 4 \\
+\texttt{ghost\_\allowbreak{}sybil} 0.3, seeds 1--4 & 0 of 4 & 1 of 4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Limits of This Evidence}
+The rule fired \emph{zero} times in the final batch. The deadlock of step 5D did not recur because the traffic differed, and the better completion counts therefore cannot be attributed to the rule. The rule is supported by the unit tests and by the geometry of the step 5D deadlock (npc36 at $r_1 = \SI{1.37}{\metre} > 0$ would trigger it), but not yet by a closed-loop standoff that it resolved. Ghosts at fraction 0.3 still block the ego. At the junction of lanelet 361 against 358/486, where standoffs recur, an NPC waiting to turn noses into the zone, so the ego correctly keeps waiting; that deadlock is now the safe outcome, not a fixed one.
+
 % =====================================================================
 \section{Limitations and Future Work}
 \label{sec:limits}
@@ -1313,7 +1360,7 @@ The connected ego of step 5A has the following known limitations.
 \item V2I is trusted. The rule that a remote facing red will not enter (Section~\ref{sec:impl-signals}) assumes honest drivers; a red-light runner or a lying status breaks it, which is relevant to the threat model of steps 5D and 5H.
 \item The \texttt{diverge\_\allowbreak{}behind} rule assumes that the remote arrives through the shared predecessor lanelet; it is marked in the code as a shortcut.
 \item AWSIM V2I carries no signal timing, so the ego cannot anticipate a phase change as SPaT~\cite{sae_j2735} would allow.
-\item An honest standoff remains possible: in one attacked run, an honest remote and the ego stopped about \SI{2}{\metre} from the same zone and each yielded to the other until the end of the run (Section~\ref{sec:res-step5d}).
+\item An honest standoff remains possible: in one attacked run, an honest remote and the ego stopped about \SI{2}{\metre} from the same zone and each yielded to the other until the end of the run (Section~\ref{sec:res-step5d}). The standoff rule (Section~\ref{sec:impl-standoff}) addresses this case, but it has not yet fired in a closed-loop run, and like the red-light rule it trusts honest drivers: a false claim of being parked can lure the ego.
 \item Step 5D used four traffic seeds and a fixed injector seed, so the set of attackers varies only through the traffic.
 \item There is no car following: a remote on the own lane of the ego produces no conflict zone.
 \item Each pair is analyzed alone, and the lowest command wins by \eqref{eq:amin}; incompatible pairs are flagged, not resolved.
@@ -1498,6 +1545,7 @@ Parameter & Value & Note \\
 \texttt{arc\_\allowbreak{}hold\_\allowbreak{}s} / \texttt{fail\_\allowbreak{}brake} & \SI{1}{\second} / \SI{-3}{\metre\per\second\squared} & Fail safe \\
 \texttt{use\_\allowbreak{}signals} / \texttt{signal\_\allowbreak{}max\_\allowbreak{}age\_\allowbreak{}s} & true / \SI{1.0}{\second} & Step 5C, part 2 \\
 \texttt{amber\_\allowbreak{}decel} / \texttt{signal\_\allowbreak{}margin\_\allowbreak{}m} & \SI{3.0}{\metre\per\second\squared} / \SI{1.0}{\metre} & Step 5C, part 2 \\
+\texttt{standoff\_\allowbreak{}s} / \texttt{standoff\_\allowbreak{}gap\_\allowbreak{}m} & \SI{4.0}{\second} / \SI{5.0}{\metre} & Standoff rule; 0 turns it off \\
 \bottomrule
 \end{tabularx}
 \end{table}
