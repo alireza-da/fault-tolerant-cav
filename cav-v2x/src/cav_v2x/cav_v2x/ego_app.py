@@ -51,9 +51,10 @@ from .actors import actor_from_tracked_object, decode_object_id, parse_station_n
 from .conflict import AHEAD, BEHIND, GREEN, Intent, Limits, Scenario, classify
 from .controller import HOLD, STANDOFF, Stillness, command, standoff_go, stop_accel
 from .lanemap import DEFAULT_MAP, LaneMap
-from .neighbors import IntentClaim, NeighborTable, StatusClaim
+from .neighbors import IntentClaim, Neighbor, NeighborTable, StatusClaim
 from .obu_emulator import V2X_QOS, stamp_seconds
 from .route import EgoRoute, encounters, straight_route
+from .sensor_model import unannounced
 from .signals import CAUTION, STOP, aspect, can_stop
 from .tracking import RouteLine, cruise_accel, steer
 
@@ -85,6 +86,12 @@ class EgoApp(Node):
             ("forget_after_s", 5.0),
             ("horizon_m", 100.0),
             ("use_intent", True),
+            # On-board sensor (cav_v2x.sensor_emulator): seen vehicles that no V2X claim accounts for
+            # (silent cars, false claims) join the analysis as status-only remotes. Claims are still
+            # trusted: a claim the sensor does NOT confirm, such as a ghost, is not removed.
+            ("use_sensor", False),
+            ("sensor_prefix", "/cav/sensor"),
+            ("max_sensor_age_s", 0.3),
             ("stop_margin_m", 2.0),
             # Standoff (see controller.Stillness): go when the ego, stopped within standoff_gap_m
             # of the zone, and the remote it yields to have both stood still this long. 0 = off.
@@ -125,12 +132,13 @@ class EgoApp(Node):
         self._arc_t = None
         self._ego = None                    # the ego's own latest Actor
         self._table = NeighborTable()
+        self._seen = []                     # latest sensor objects, as StatusClaim
         self._signals = {}                  # traffic_light id -> (receive time, [(color, shape)])
         self._still = Stillness()
         self._standoff = set()              # (sender, lane_ego, lane_remote) the ego has gone for
         self._stats = {"ticks": 0, "off_route": 0, "unmatched": 0, "pairs": 0, "bad_intent": 0, "incompatible": 0,
                        "arc_held": 0, "red_remote": 0, "signal_stop": 0,
-                       "diverge_behind": 0, "standoff": 0}
+                       "diverge_behind": 0, "standoff": 0, "unannounced": 0}
 
         self._action = None                 # action behind the latest command
         self._inbox = []
@@ -156,6 +164,9 @@ class EgoApp(Node):
         base = f"{self._cfg['rx_prefix']}/{station_name(self._sid)}"
         self._inbox = [self.create_subscription(V2xStatus, f"{base}/status", self._on_status, V2X_QOS),
                        self.create_subscription(V2xIntent, f"{base}/intent", self._on_intent, V2X_QOS)]
+        if self._cfg["use_sensor"]:
+            self._inbox.append(self.create_subscription(
+                TrackedObjects, f"{self._cfg['sensor_prefix']}/{station_name(self._sid)}/objects", self._on_objects, V2X_QOS))
         self.get_logger().info(f"listening on {base}/*")
 
     def _open_actuators(self):
@@ -182,6 +193,12 @@ class EgoApp(Node):
             if decode_object_id(obj.object_id.uuid) == self._sid:
                 self._ego = actor_from_tracked_object(obj, t)
                 return
+
+    def _on_objects(self, msg: TrackedObjects):
+        t = stamp_seconds(msg.header)
+        self._seen = [StatusClaim(sender_id=a.station_id, msg_count=0, stamp=t, x=a.x, y=a.y, heading=a.heading,
+                                  speed=a.speed, acceleration=0.0, yaw_rate=0.0, length=a.length, width=a.width)
+                      for a in (actor_from_tracked_object(o, t) for o in msg.objects)]
 
     def _on_signals(self, msg: TrafficLightGroupArray):
         now = self._now()
@@ -287,6 +304,12 @@ class EgoApp(Node):
 
         pairs, unmatched = [], 0
         fresh = [nb for nb in self._table.fresh(now, self._cfg["max_status_age_s"]) if nb.sender_id != self._sid]
+        heard = len(fresh)
+        if self._seen and now - self._seen[0].stamp <= self._cfg["max_sensor_age_s"]:
+            claims = [nb.status.advanced(now - nb.status.stamp) for nb in fresh]
+            extra = unannounced([s.advanced(now - s.stamp) for s in self._seen], claims)
+            fresh = fresh + [Neighbor(s.sender_id, status=s) for s in extra]
+            self._stats["unannounced"] += len(extra)
         ego_still = self._still.update("ego", now, ego.x, ego.y, ego.speed)
         self._still.forget({"ego"} | {nb.sender_id for nb in fresh})
         going = set()
@@ -354,7 +377,9 @@ class EgoApp(Node):
             cmd = min(cruise, accel)
         out.update(arc=round(arc, 2), arc_held=held, action=action, accel=accel, cmd=round(cmd, 3),
                    steer=round(st, 4), incompatible=bool(incompatible), signal=sig,
-                   neighbors=len(fresh), unmatched=unmatched, pairs=pairs)
+                   neighbors=heard, unmatched=unmatched, pairs=pairs)
+        if self._cfg["use_sensor"]:
+            out["unannounced"] = len(fresh) - heard
         self._decision.publish(String(data=json.dumps(out)))
         self._action = action
         self.send(cmd, st)
@@ -372,7 +397,8 @@ class EgoApp(Node):
         self.get_logger().info(
             f"ticks {s['ticks']} (off route {s['off_route']}, arc held {s['arc_held']}) | neighbours known {len(self._table.neighbors)} | "
             f"pairs {s['pairs']}, unmatched claims {s['unmatched']}, unusable intents {s['bad_intent']}, "
-            f"incompatible ticks {s['incompatible']} | red-held remote pairs {s['red_remote']}, signal-stop ticks {s['signal_stop']}")
+            f"incompatible ticks {s['incompatible']} | red-held remote pairs {s['red_remote']}, signal-stop ticks {s['signal_stop']} | "
+            f"seen but unannounced {s['unannounced']}")
 
 
 def spin(node):

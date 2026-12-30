@@ -10,6 +10,8 @@
 cavs: number of self driving traffic cars besides the ego, one cav_app process each. Keep it equal
 to _cavCount of CavFleet in the scene (tools/run_experiment.sh CAVS=5 sets both). With cavs > 0
 every station is a receiver. silent_fraction: share of human driven cars without V2X.
+sensor:=true gives the ego and the CAVs an on-board sensor, without which a silent car crossing
+their path is invisible to them.
 
 attack / attacker_fraction / attackers override the config file. Attack names:
 cav_v2x.attacks.CATALOGUE. Bag directories are named after the attack.
@@ -53,6 +55,7 @@ def generate_launch_description():
         "attack": LaunchConfiguration("attack"),
         "attacker_fraction": ParameterValue(LaunchConfiguration("attacker_fraction"), value_type=float),
     }
+    sensor = {"use_sensor": ParameterValue(LaunchConfiguration("sensor"), value_type=bool)}
     traffic = {"silent_fraction": ParameterValue(LaunchConfiguration("silent_fraction"), value_type=float)}
 
     def network(context):
@@ -68,7 +71,7 @@ def generate_launch_description():
             # Same decision settings as the ego: the "ego_app" section of the config, by node name,
             # does not reach these nodes, so pass the shared values explicitly.
             Node(package="cav_v2x", executable="cav_app", name=f"cav_app{k}",
-                 parameters=[_ego_settings(config.perform(context)), common,
+                 parameters=[_ego_settings(config.perform(context)), common, sensor,
                              {"slot": k, "decision_topic": f"/cav/slot{k}/decision"}], output="screen")
             for k in range(cavs)]
 
@@ -80,12 +83,15 @@ def generate_launch_description():
         DeclareLaunchArgument("ego_app", default_value="true"),
         DeclareLaunchArgument("cavs", default_value="0"),
         DeclareLaunchArgument("silent_fraction", default_value="0.0"),
+        DeclareLaunchArgument("sensor", default_value="false"),
         Node(package="cav_v2x", executable="obu_emulator", name="obu_emulator",
              parameters=[config, common, {"tx_topic": "/v2x/obu"}, traffic], output="screen"),
         OpaqueFunction(function=network),
         Node(package="cav_v2x", executable="ego_app", name="ego_app",
-             parameters=[config, common], output="screen",
+             parameters=[config, common, sensor], output="screen",
              condition=IfCondition(LaunchConfiguration("ego_app"))),
+        Node(package="cav_v2x", executable="sensor_emulator", name="sensor_emulator",
+             parameters=[common], output="screen", condition=IfCondition(LaunchConfiguration("sensor"))),
         ExecuteProcess(
             cmd=["ros2", "bag", "record", "--use-sim-time", "-e", RECORD_TOPICS, "-o", bag_dir],
             condition=IfCondition(LaunchConfiguration("record")),

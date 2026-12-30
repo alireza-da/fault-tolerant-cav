@@ -9,6 +9,8 @@ decision they would meet in it. No signals, no car following.
 
     ROS_DOMAIN_ID=77 ./dev.sh python3 tools/mini_fleet_sim.py [--pairs 2] [--seconds 40] [--no-apps]
 
+--silent makes the second car of each pair a silent human driven one that never brakes: without
+--sensor the CAV cannot know of it and must run into it; with --sensor it must let it pass.
 --no-apps drives everyone at a constant 8 m/s: the control case, which must produce conflicts.
 PASS: every CAV was driven by its app, no pair was in its zone at once, every CAV crossed.
 """
@@ -132,12 +134,15 @@ def main():
     ap.add_argument("--pairs", type=int, default=2)
     ap.add_argument("--seconds", type=float, default=40.0)
     ap.add_argument("--no-apps", action="store_true")
+    ap.add_argument("--silent", action="store_true", help="the second car of each pair is human driven, silent, constant speed")
+    ap.add_argument("--sensor", action="store_true", help="give the CAVs the on-board sensor")
     args = ap.parse_args()
     if os.environ.get("ROS_DOMAIN_ID", "0") == "0":
         sys.exit("set ROS_DOMAIN_ID to something other than AWSIM's 0")
 
     cars = make_pairs(LaneMap(), args.pairs)
     print(f"{len(cars)} cars; lanes at the zones: {[c.lanes for c in cars]}")
+    cavs = cars[::2] if args.silent else cars
     rclpy.init()
     node = Node("mini_fleet_sim")
     clock = node.create_publisher(Clock, "/clock", 10)
@@ -162,10 +167,12 @@ def main():
             procs.append(subprocess.Popen(
                 ["python3", "-m", f"cav_v2x.{module}", "--ros-args", "-r", f"__node:={name}", "-p", "use_sim_time:=true",
                  *[x for p in params for x in ("-p", p)]], stdout=subprocess.DEVNULL))
-        start("obu_emulator", "obu_emulator")                    # straight to /v2x/tx: no injector
+        start("obu_emulator", "obu_emulator", f"silent_fraction:={float(args.silent)}")                    # straight to /v2x/tx: no injector
         start("channel_emulator", "channel_emulator", 'receivers:=["*"]')
-        for k in range(len(cars)):
-            start("cav_app", f"cav_app{k}", f"slot:={k}", f"decision_topic:=/cav/slot{k}/decision")
+        if args.sensor:
+            start("sensor_emulator", "sensor_emulator")
+        for k in range(len(cavs)):
+            start("cav_app", f"cav_app{k}", f"use_sensor:={str(args.sensor).lower()}", f"slot:={k}", f"decision_topic:=/cav/slot{k}/decision")
             node.create_subscription(String, f"/cav/slot{k}/decision", on_decision, V2X_QOS)
 
     t, conflicts, n = 100.0, {}, 0
@@ -176,10 +183,10 @@ def main():
             print("a node died")
             break
         # Cars wait (frozen) until every app has sent a command.
-        if began is None and (args.no_apps or len(seen) == len(cars)):
+        if began is None and (args.no_apps or len(seen) == len(cavs)):
             began, wall = t, time.monotonic()
         if began is None and time.monotonic() - wall > 60:
-            print(f"only {len(seen)} of {len(cars)} apps answered")
+            print(f"only {len(seen)} of {len(cavs)} apps answered")
             break
         t += DT
         n += 1
@@ -190,7 +197,7 @@ def main():
         actors.publish(msg)
         if n % 4 == 0:
             fleet.publish(String(data=json.dumps({"cavs": [
-                {"slot": k, "id": c.id, "on": c.cmd is not None, "lanes": c.ahead()} for k, c in enumerate(cars)]})))
+                {"slot": k, "id": c.id, "on": c.cmd is not None, "lanes": c.ahead()} for k, c in enumerate(cavs)]})))
         end = time.monotonic() + DT                              # real time, as in AWSIM
         while time.monotonic() < end:
             rclpy.spin_once(node, timeout_sec=max(0.0, end - time.monotonic()))
@@ -214,7 +221,7 @@ def main():
         print(f"  {who}: " + ", ".join(f"{a} {acts.count(a)}" for a in sorted(set(acts))))
     print(f"crossed (s): { {f'npc{k}': round(v, 1) for k, v in crossed.items()} }")
     print(f"both in the zone (s): { {f'npc{a}/npc{b}': round(v, 2) for (a, b), v in conflicts.items()} }")
-    ok = bool(cars) and not conflicts and len(crossed) == len(cars) and (args.no_apps or len(seen) == len(cars))
+    ok = bool(cars) and not conflicts and len(crossed) == len(cars) and (args.no_apps or len(seen) == len(cavs))
     print(f"RESULT: {'PASS' if ok else 'FAIL'}")
     sys.exit(not ok)
 

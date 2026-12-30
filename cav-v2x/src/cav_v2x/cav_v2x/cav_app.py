@@ -64,6 +64,7 @@ class CavApp(EgoApp):
         if mine.station_id != self._sid:
             self._sid = mine.station_id
             self._ego = self._route = self._line = self._arc = self._arc_t = None
+            self._seen = []
             self._lanes, self._table, self._still, self._standoff = [], NeighborTable(), Stillness(), set()
             self._listen()
         known = []

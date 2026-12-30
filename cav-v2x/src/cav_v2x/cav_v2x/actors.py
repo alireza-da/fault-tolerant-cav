@@ -14,7 +14,8 @@ import math
 KIND_EGO = 1
 KIND_NPC = 2
 KIND_GHOST = 3          # Sybil identities forged by the attack injector; no physical vehicle
-_KIND_NAMES = {KIND_EGO: "ego", KIND_NPC: "npc", KIND_GHOST: "ghost"}
+KIND_OBJECT = 4         # anonymous track of an on-board sensor; never on the air
+_KIND_NAMES = {KIND_EGO: "ego", KIND_NPC: "npc", KIND_GHOST: "ghost", KIND_OBJECT: "obj"}
 _ID_MASK = 0xFFFFFF
 
 

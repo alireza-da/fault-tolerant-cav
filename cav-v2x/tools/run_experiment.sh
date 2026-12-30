@@ -9,8 +9,8 @@
 #                       PREFIX=c5w ATTACKS=none FRACS=0.0 TAG=status CFG=/ws/src/cav_v2x/config/experiments/status_only.yaml tools/run_experiment.sh
 #   5D attacked (d5_*): PREFIX=d5 tools/run_experiment.sh
 #   5D lures (l5_*):    PREFIX=l5 ATTACKS="intent_shift const_speed_offset" FRACS=1.0 CFG=/ws/src/cav_v2x/config/experiments/lure_speed.yaml tools/run_experiment.sh
-#   Mixed traffic:      CAVS=5 SILENT=0.3 PREFIX=m6 ... (self driving traffic cars; share of human driven
-#                       cars without V2X; both default to 0, which is the setup of every batch above)
+#   Mixed traffic:      CAVS=5 SILENT=0.3 SENSOR=true PREFIX=m6 ... (self driving traffic cars; share of human driven
+#                       cars without V2X; all off by default, which is the setup of every batch above)
 #
 # Then: ./dev.sh python3 tools/check_closed_loop.py bags/${PREFIX}_*
 #
@@ -40,7 +40,7 @@ for seed in ${SEEDS:-1 2 3 4}; do
       $B play >/dev/null; for i in $(seq 1 60); do $B status 2>/dev/null | grep -q '"is_playing": true' && break; sleep 1; done; sleep 3
       before=$(ls $W/bags)
       ( sleep $DUR; docker ps -q --filter ancestor=$IMG | xargs -r docker stop >/dev/null ) &
-      (cd $W && ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
+      (cd $W && ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} sensor:=${SENSOR:-false} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
       wait
       new=$(comm -13 <(echo "$before") <(ls $W/bags) | head -1)
       [ -n "$new" ] && mv $W/bags/$new $W/bags/$name
