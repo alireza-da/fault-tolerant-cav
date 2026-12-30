@@ -1,0 +1,48 @@
+{
+ "title": [
+  "Fault-tolerant CAV testbed: a demo",
+  "Live capture from AWSIM, Dense scene, 2026-12-15",
+  "The ego car follows V2X messages from the cars around it.",
+  "Each section is one recorded run; the caption is the ego's own decision."
+ ],
+ "segments": [
+  {
+   "frames": "/tmp/vid_frames_honest",
+   "bag": "bags/vid_seed1_honest",
+   "title": [
+    "Step 5C: honest traffic, signals over V2I",
+    "Every car reports the truth, and the lights broadcast their state.",
+    "The ego stops at red and yields where lanes merge."
+   ],
+   "windows": [
+    [5, 10],
+    [24, 35],
+    [47, 56],
+    [83, 95]
+   ]
+  },
+  {
+   "frames": "/tmp/vid_frames_ghost",
+   "bag": "bags/vid_seed1_ghost_sybil_0.3",
+   "title": [
+    "Step 5D: ghost attack, 30% of transmitters",
+    "Attackers broadcast cars that do not exist.",
+    "The simulator does not draw them.",
+    "The caption names a ghost when the ego reacts to it."
+   ],
+   "windows": [
+    [5, 14],
+    [84, 96],
+    [131, 140]
+   ]
+  }
+ ],
+ "end": [
+  "Closed-loop results so far",
+  "Step 5C, V2I signals: 248 interactions, 0 conflicts, 0 red runs",
+  "Step 5D, under attack: 638 interactions, 0 conflicts",
+  "Ghosts block the ego in 4 of 8 runs",
+  "alireza-da.github.io/fault-tolerant-cav"
+ ],
+ "crf": 30
+}

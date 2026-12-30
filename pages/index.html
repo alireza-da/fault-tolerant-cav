@@ -12,13 +12,14 @@
 </head>
 <body>
 
-<p class="banner"><span class="container">Revision 2026-12-13: the standoff rule for the ego is in the <a href="#report">report</a>.</span></p>
+<p class="banner"><span class="container">New: a <a href="#demo">demo video</a> of the ego in closed loop.</span></p>
 
 <header class="bar">
   <nav class="container bar__inner" aria-label="Main">
     <a class="wordmark" href="#top">fault-tolerant-cav</a>
     <ul class="bar__links">
       <li><a href="#report">Report</a></li>
+      <li><a href="#demo">Demo</a></li>
       <li><a href="#progress">Progress</a></li>
       <li><a href="#results">Results</a></li>
       <li><a href="https://github.com/alireza-da/fault-tolerant-cav/tree/thesis/cav-v2x">Code</a></li>
@@ -59,7 +60,7 @@
     <li><a href="reports/cav-v2x-testbed.pdf#section.1"><span class="tracks__n num">I</span><span class="tracks__t">Introduction</span><span class="tracks__d">The assumption the thesis drops</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.2"><span class="tracks__n num">II</span><span class="tracks__t">Background and related work</span><span class="tracks__d">Charts and standards</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.3"><span class="tracks__n num">III</span><span class="tracks__t">System architecture</span><span class="tracks__d">Topics and data flow</span></a></li>
-    <li><a href="reports/cav-v2x-testbed.pdf#section.4"><span class="tracks__n num">IV</span><span class="tracks__t">Implementation</span><span class="tracks__d">Steps 0 to 5C</span></a></li>
+    <li><a href="reports/cav-v2x-testbed.pdf#section.4"><span class="tracks__n num">IV</span><span class="tracks__t">Implementation</span><span class="tracks__d">Steps 0 to 5E</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.5"><span class="tracks__n num">V</span><span class="tracks__t">Verification and results</span><span class="tracks__d">Each step against truth</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.6"><span class="tracks__n num">VI</span><span class="tracks__t">Limitations and future work</span><span class="tracks__d">Signals, attacks, trust</span></a></li>
     <li><a href="reports/cav-v2x-testbed.pdf#section.7"><span class="tracks__n num">VII</span><span class="tracks__t">Conclusion</span><span class="tracks__d">And appendices</span></a></li>
@@ -94,6 +95,29 @@
       <li><span class="stages__t">Connected ego</span><span class="stages__d">Acts on the charts through Autoware</span><code>/cav/ego/decision</code></li>
     </ol>
   </div>
+</section>
+
+<section class="demo container" id="demo" aria-labelledby="demo-head">
+  <h2 id="demo-head">Watch a run</h2>
+  <div class="demo__grid">
+    <video class="demo__video photo" id="demo-video" controls preload="metadata" playsinline width="1280" height="720" poster="media/demo-poster.jpg">
+      <source src="media/demo.mp4" type="video/mp4">
+      <a href="media/demo.mp4">Download the demo (MP4, 18 MB)</a>
+    </video>
+    <div class="demo__side">
+      <p>Two runs from AWSIM, recorded 2026-12-15. The caption on each frame is the ego’s decision, read from the same run’s bag.</p>
+      <ol class="demo__chapters ruled">
+        <li><button type="button" data-t="3"><span class="num">0:03</span> Honest traffic, V2I signals</button></li>
+        <li><button type="button" data-t="40.1"><span class="num">0:40</span> Ghost attack, 30% of senders</button></li>
+        <li><button type="button" data-t="71.2"><span class="num">1:11</span> Results</button></li>
+      </ol>
+    </div>
+  </div>
+  <script>
+    document.querySelectorAll(".demo__chapters button").forEach(function (b) {
+      b.addEventListener("click", function () { var v = document.getElementById("demo-video"); v.currentTime = +b.dataset.t; v.play(); });
+    });
+  </script>
 </section>
 
 <section class="progress container" id="progress" aria-labelledby="progress-head">

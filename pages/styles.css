@@ -79,6 +79,17 @@ section:not(.hero) { margin-block: var(--section-gap) 0; }
 .stages__t { font-weight: 600; color: var(--color-ink); }
 .stages code { color: var(--color-muted); }
 
+/* demo video with chapter buttons */
+.demo h2 { margin-bottom: var(--space-xl); }
+.demo__grid { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--gap-columns); align-items: start; }
+.demo__video { display: block; width: 100%; height: auto; background: var(--color-ink); }
+.demo__side { display: grid; gap: var(--space-lg); }
+.demo__chapters { padding: 0; }
+.demo__chapters button { display: flex; gap: var(--space-md); width: 100%; min-height: 44px; padding: var(--space-sm) 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--color-ink); text-align: left; cursor: pointer; }
+.demo__chapters button:hover { text-decoration: underline; text-decoration-color: var(--color-accent); }
+.demo__chapters button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.demo__chapters .num { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+
 /* progress: steps as a notice */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-md); }
 .steps li { display: grid; align-content: start; gap: var(--space-sm); padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-ink); }
@@ -110,7 +121,7 @@ section:not(.hero) { margin-block: var(--section-gap) 0; }
 @media (max-width: 60rem) {
   .bar__links { display: none; }
   .bar__inner { justify-content: space-between; }
-  .hero__base, .record, .claim__grid, .pipeline__grid, .foot__cols { grid-template-columns: minmax(0, 1fr); }
+  .hero__base, .record, .claim__grid, .pipeline__grid, .demo__grid, .foot__cols { grid-template-columns: minmax(0, 1fr); }
   .record__head { position: static; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tracks a { grid-template-columns: 3rem minmax(0, 1fr); }

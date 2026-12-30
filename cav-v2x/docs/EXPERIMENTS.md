@@ -26,6 +26,7 @@ on the workstation.
 
 | ID | Results date | Step | Runs | Code commit | Validator result | Report section |
 |---|---|---|---|---|---|---|
+| vid | 2026-12-15 | Demo video for the site | 2 | `31c5899a` | not run (footage, not evidence) | none |
 | s5 | 2026-12-13 | Standoff rule (final) | 13 | `31c5899a` | 0 conflicts, 0 red runs; rule fired 0 times | V-M |
 | s5b | 2026-12-13 | Standoff rule (latched, no zone check) | 4 kept | uncommitted | 1 conflict (the reason for the zone check) | V-M |
 | s5a | 2026-12-12 | Standoff rule (unlatched) | 13 | uncommitted | livelock in `s5a_seed3_honest` | V-M |
@@ -36,6 +37,24 @@ on the workstation.
 | c5w | 2026-12-09 | 5C part 2 | 8 | `2e6c1533` | 24/24 | V-I |
 | c5v | 2026-12-09 | 5C part 2 (intermediate) | not recorded | uncommitted | not used | V-I |
 | c5 | 2026-12-09 | 5C part 1 | 8 | `d7ed9eb4` (from memory, consistent with file times; validator `2e6c1533`) | 12/16 | V-H |
+
+## vid: demo video for the project site
+
+- **Purpose:** simulator footage for `pages/media/demo.mp4`, not a measurement. The totals on the
+  video's end card come from batches c5w and d5, not from these runs.
+- **Bags (2):** `bags/vid_seed1_honest`, `bags/vid_seed1_ghost_sybil_0.3` (Dense scene, seed 1,
+  150 s, default configuration). `bags/vidtest_seed1_honest` is the 30 s test before them.
+- **Commands:** Unity menu "AWSIM/Claude Bridge/Enable Offscreen Recording" (it edits and saves the
+  Dense scene: restore the scene file afterwards), then
+  `DUR=150 SEEDS=1 PREFIX=vid ATTACKS=none FRACS=0.0 TAG=honest tools/run_experiment.sh` and
+  `DUR=150 SEEDS=1 PREFIX=vid ATTACKS=ghost_sybil FRACS=0.3 TAG=ghost_sybil_0.3 tools/run_experiment.sh`,
+  moving `/tmp/awsim_frames` to the folders named in `tools/demo_video.json` after each run.
+  The video: `python3 tools/demo_video.py tools/demo_video.json ../pages/media/demo.mp4`
+  (decompress the bags first).
+- **Caveats:** the recorded frames were in `/tmp` and are gone, so a new cut needs new recordings. The
+  title card of the ghost section was corrected on 2026-12-30 by replacing its 60 frames in the
+  finished file; all other frames are unchanged. In the ghost run the ego names a ghost as its reason
+  only once, briefly, at 91.5 s: this footage does not show a ghost blocking the ego.
 
 ## s5: standoff rule, final code
 
