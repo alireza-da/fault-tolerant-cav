@@ -13,3 +13,6 @@
 
 __pycache__/
 *.pyc
+
+# exported datasets (tools/export_graphs.py)
+/data/
