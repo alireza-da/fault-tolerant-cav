@@ -1,47 +1,50 @@
 {
  "title": [
   "Fault-tolerant CAV testbed: a demo",
-  "Live capture from AWSIM, Dense scene, 2026-12-15",
-  "The ego car follows V2X messages from the cars around it.",
-  "Each section is one recorded run; the caption is the ego's own decision."
+  "Live capture from AWSIM, 2026-12-30",
+  "20 vehicles: the Lexus, 13 other self driving cars, 6 human driven.",
+  "Self driving cars decide from V2X messages and an on-board sensor.",
+  "Some human driven cars have no V2X at all."
  ],
  "segments": [
   {
-   "frames": "/tmp/vid_frames_honest",
-   "bag": "bags/vid_seed1_honest",
+   "frames": "~/.cache/vid2_frames/seed1_honest",
+   "bag": "bags/vid2_seed1_honest",
    "title": [
-    "Step 5C: honest traffic, signals over V2I",
-    "Every car reports the truth, and the lights broadcast their state.",
-    "The ego stops at red and yields where lanes merge."
+    "Honest traffic",
+    "Every message is true. The camera follows the Lexus.",
+    "The map in the corner shows who is around it."
    ],
    "windows": [
-    [5, 10],
-    [24, 35],
-    [47, 56],
-    [83, 95]
+    [7, 11],
+    [28, 35],
+    [50, 57],
+    [84, 94]
    ]
   },
   {
-   "frames": "/tmp/vid_frames_ghost",
-   "bag": "bags/vid_seed1_ghost_sybil_0.3",
+   "frames": "~/.cache/vid2_frames/vid3_seed4",
+   "bag": "bags/vid3_seed4_ghost_sybil_0.3",
    "title": [
-    "Step 5D: ghost attack, 30% of transmitters",
-    "Attackers broadcast cars that do not exist.",
-    "The simulator does not draw them.",
-    "The caption names a ghost when the ego reacts to it."
+    "Ghost attack",
+    "Attackers broadcast cars that do not exist (red boxes).",
+    "The camera moves to self driving cars that stop for a ghost.",
+    "The Lexus itself never stopped for a ghost in this run."
    ],
    "windows": [
-    [5, 14],
-    [84, 96],
-    [131, 140]
+    [21, 35],
+    [107.6, 115],
+    [125, 132],
+    [140.5, 144.3]
    ]
   }
  ],
  "end": [
-  "Closed-loop results so far",
-  "Step 5C, V2I signals: 248 interactions, 0 conflicts, 0 red runs",
-  "Step 5D, under attack: 638 interactions, 0 conflicts",
-  "Ghosts block the ego in 4 of 8 runs",
+  "What these two runs show",
+  "Honest run: 137 interactions, 0 conflicts",
+  "Ghost run: 126 interactions, 0 conflicts",
+  "A ghost alone kept 4 self driving cars standing, for up to 14 s at a time.",
+  "One run each, 150 s: a demonstration, not a statistic.",
   "alireza-da.github.io/fault-tolerant-cav"
  ],
  "crf": 30

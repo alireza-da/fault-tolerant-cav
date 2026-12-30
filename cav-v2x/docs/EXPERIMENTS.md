@@ -27,7 +27,8 @@ on the workstation.
 | ID | Results date | Step | Runs | Code commit | Validator result | Report section |
 |---|---|---|---|---|---|---|
 | g5 | 2026-12-30 | 5F graph dataset (export of existing bags, no new runs) | 60 bags exported | `f90cd254` | 60 bags OK; 8 of 7,100,090 messages unlabelled | IV-K, V-N |
-| vid | 2026-12-15 | Demo video for the site | 2 | `31c5899a` | not run (footage, not evidence) | none |
+| vid3 | 2026-12-30 | Demo video, mixed traffic (on the site) | 7 | `425ab19f` | `check_fleet`: PASS for the 2 runs in the video, others not checked | none |
+| vid | 2026-12-15 | Demo video, first version for the site | 2 | `31c5899a` | not run (footage, not evidence) | none |
 | s5 | 2026-12-13 | Standoff rule (final) | 13 | `31c5899a` | 0 conflicts, 0 red runs; rule fired 0 times | V-M |
 | s5b | 2026-12-13 | Standoff rule (latched, no zone check) | 4 kept | uncommitted | 1 conflict (the reason for the zone check) | V-M |
 | s5a | 2026-12-12 | Standoff rule (unlatched) | 13 | uncommitted | livelock in `s5a_seed3_honest` | V-M |
@@ -71,9 +72,40 @@ on the workstation.
   val and test. Lure runs have attacker fraction 1.0. Offset attacks are near trivially separable
   because the injector applies a constant offset to every message.
 
+## vid3: demo video with mixed traffic
+
+- **Purpose:** footage for the current `pages/media/demo.mp4`. Each scenario is one run, so its
+  numbers illustrate and are not results.
+- **Setup:** Dense scene, 20 vehicles (Lexus, 13 self driving traffic cars, 6 human driven, about half
+  of those silent), on-board sensor on, attackers may be self driving cars, 150 s.
+- **Command:** with `DUR=150 VEHICLES=19 CAVS=13 SILENT=0.5 SENSOR=true ATTACK_CAVS=true`:
+  `PREFIX=vid2 SEEDS=1 ATTACKS=none FRACS=0.0 TAG=honest tools/run_experiment.sh`,
+  `PREFIX=vid2 ATTACKS=ghost_sybil FRACS=0.3 tools/run_experiment.sh` (seeds 1 to 4) and
+  `PREFIX=vid3 SEEDS="2 4" ATTACKS=ghost_sybil FRACS=0.3 tools/run_experiment.sh`, one run at a time,
+  with the offscreen recorder enabled (see `vid`) and `/tmp/awsim_frames` moved away after each run.
+- **Recorder:** `Assets/ClaudeBridge` (git-ignored) now writes `times.txt` with the sim time and the
+  followed car per frame. In `vid3` the camera moves to a self driving car once it has stood still for
+  a ghost for 3 s, and back to the Lexus when it is free.
+- **In the video:** `bags/vid2_seed1_honest` and `bags/vid3_seed4_ghost_sybil_0.3`; frames in
+  `~/.cache/vid2_frames`. Cut: `python3 tools/demo_video.py tools/demo_video.json ../pages/media/demo.mp4`.
+- **Validator:** `./dev.sh python3 tools/check_fleet.py bags/vid2_seed1_honest
+  bags/vid3_seed4_ghost_sybil_0.3 --silent 0.5`: PASS; 137 and 126 interactions, no conflict of a
+  self driving car, smallest PET 2.05 s and 0.95 s.
+- **Observed:** in `vid3_seed4`, ghosts alone kept four honest self driving cars standing (speed at
+  most 0.2 m/s, commanded acceleration at most 0, no real sender demanding the same): npc24 for 13.9 s,
+  npc10 for 11.0 s and 2.8 s, npc27 for 4.3 s, npc3 for 3.9 s. After that npc10 (until 136.9 s) and
+  npc27 also had a real car to wait for. The time in which a ghost was the reason for a decision is much
+  longer (npc10: 68 s) and is not standstill: npc22 stood 14 s with a ghost as its reason while its
+  command was +1.0 m/s², so something else stopped it. The recorder's rule for moving the camera (a ghost
+  is the reason and the car stands) has the same flaw. In none of the six ghost runs was a ghost
+  the reason for a decision of the Lexus within 150 s.
+
 ## vid: demo video for the project site
 
-- **Purpose:** simulator footage for `pages/media/demo.mp4`, not a measurement. The totals on the
+- **Superseded** by `vid3` on 2026-12-30. Its captions were timed by the file times of the frames and
+  drift behind the picture by up to about 2 s.
+
+- **Purpose:** simulator footage for the first `pages/media/demo.mp4` (commit `bd5b71f0`), not a measurement. The totals on the
   video's end card come from batches c5w and d5, not from these runs.
 - **Bags (2):** `bags/vid_seed1_honest`, `bags/vid_seed1_ghost_sybil_0.3` (Dense scene, seed 1,
   150 s, default configuration). `bags/vidtest_seed1_honest` is the 30 s test before them.

@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<p class="banner"><span class="container">New: a <a href="#demo">demo video</a> of the ego in closed loop.</span></p>
+<p class="banner"><span class="container">New: a <a href="#demo">demo video</a> with several self driving cars and a ghost attack.</span></p>
 
 <header class="bar">
   <nav class="container bar__inner" aria-label="Main">
@@ -102,14 +102,14 @@
   <div class="demo__grid">
     <video class="demo__video photo" id="demo-video" controls preload="metadata" playsinline width="1280" height="720" poster="media/demo-poster.jpg">
       <source src="media/demo.mp4" type="video/mp4">
-      <a href="media/demo.mp4">Download the demo (MP4, 18 MB)</a>
+      <a href="media/demo.mp4">Download the demo (MP4, 14 MB)</a>
     </video>
     <div class="demo__side">
-      <p>Two runs from AWSIM, recorded 2026-12-15. The caption on each frame is the ego’s decision, read from the same run’s bag.</p>
+      <p>Two AWSIM runs with 20 vehicles, 14 of them self driving, recorded 2026-12-30. Red boxes are ghosts: cars that exist only in false messages. The caption is the followed car’s own decision.</p>
       <ol class="demo__chapters ruled">
-        <li><button type="button" data-t="3"><span class="num">0:03</span> Honest traffic, V2I signals</button></li>
-        <li><button type="button" data-t="40.1"><span class="num">0:40</span> Ghost attack, 30% of senders</button></li>
-        <li><button type="button" data-t="71.2"><span class="num">1:11</span> Results</button></li>
+        <li><button type="button" data-t="3"><span class="num">0:03</span> Honest traffic</button></li>
+        <li><button type="button" data-t="34"><span class="num">0:34</span> Ghost attack</button></li>
+        <li><button type="button" data-t="69.2"><span class="num">1:09</span> Results</button></li>
       </ol>
     </div>
   </div>
