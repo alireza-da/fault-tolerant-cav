@@ -1,6 +1,7 @@
 """OBU emulator: turns AWSIM ground truth into V2X status and intent transmissions.
 
-Every actor on /awsim/ground_truth/actors gets a virtual on-board unit that
+Every actor on /awsim/ground_truth/actors, except the human driven cars chosen
+as silent by `silent_fraction`, gets a virtual on-board unit that
 transmits a V2xStatus at `status_rate_hz` and a V2xIntent at
 `intent_rate_hz`, each on its own randomly phased (seeded) schedule so the
 fleet does not transmit in lockstep. Transmissions go to /v2x/tx wrapped in
@@ -20,8 +21,11 @@ from autoware_perception_msgs.msg import TrackedObjects
 from builtin_interfaces.msg import Time
 from cav_v2x_msgs.msg import V2xIntent, V2xStatus, V2xTransmission
 
-from .actors import KIND_EGO, actor_from_tracked_object, split_station_id
 from autoware_perception_msgs.msg import PredictedObjects
+from std_msgs.msg import String
+
+from .actors import KIND_EGO, actor_from_tracked_object, split_station_id
+from .fleet import FLEET_TOPIC, is_silent, parse_fleet
 from .intent_policy import (CALIBRATED_ACCELERATION, CALIBRATED_DECELERATION, NominalEnvelopePolicy, PlanPolicy,
                             plan_from_predicted_object)
 
@@ -89,6 +93,8 @@ class ObuEmulator(Node):
             ("plan_margin_v", 1.0),
             ("plan_margin_a", 0.5),
             ("include_ego", True),
+            ("silent_fraction", 0.0),             # human driven cars without V2X (seeded); CAVs always transmit
+            ("fleet_topic", FLEET_TOPIC),
             ("seed", 0),
         ])
         cfg = {param.name: param.value for param in p}
@@ -106,9 +112,12 @@ class ObuEmulator(Node):
         self._intents_from_plan = self._intents_total = 0
         self._count = {}
         self._known = set()
+        self._seed, self._silent_fraction = cfg["seed"], cfg["silent_fraction"]
+        self._cavs = set()              # self driving stations, from the fleet state
 
         self._tx = self.create_publisher(V2xTransmission, cfg["tx_topic"], V2X_QOS)
         self.create_subscription(TrackedObjects, cfg["actors_topic"], self._on_actors, qos_profile_sensor_data)
+        self.create_subscription(String, cfg["fleet_topic"], self._on_fleet, V2X_QOS)
         if self._use_plans:
             self.create_subscription(PredictedObjects, cfg["plans_topic"], self._on_plans, V2X_QOS)
         self.get_logger().info(
@@ -121,6 +130,9 @@ class ObuEmulator(Node):
         if self._intents_total:
             self.get_logger().info(f"intents: {self._intents_from_plan}/{self._intents_total} from the sender's own plan, "
                                    f"rest envelope; plans known for {len(self._plans)} stations")
+
+    def _on_fleet(self, msg: String):
+        self._cavs = {v.station_id for v in parse_fleet(msg.data)}
 
     def _on_plans(self, msg: PredictedObjects):
         t = stamp_seconds(msg.header)
@@ -142,6 +154,8 @@ class ObuEmulator(Node):
             actor = actor_from_tracked_object(obj, now)
             sid = actor.station_id
             if not self._include_ego and split_station_id(sid)[0] == KIND_EGO:
+                continue
+            if sid not in self._cavs and is_silent(sid, self._silent_fraction, self._seed):
                 continue
             seen.add(sid)
             if self._status.due(sid, now):

@@ -9,6 +9,8 @@
 #                       PREFIX=c5w ATTACKS=none FRACS=0.0 TAG=status CFG=/ws/src/cav_v2x/config/experiments/status_only.yaml tools/run_experiment.sh
 #   5D attacked (d5_*): PREFIX=d5 tools/run_experiment.sh
 #   5D lures (l5_*):    PREFIX=l5 ATTACKS="intent_shift const_speed_offset" FRACS=1.0 CFG=/ws/src/cav_v2x/config/experiments/lure_speed.yaml tools/run_experiment.sh
+#   Mixed traffic:      CAVS=5 SILENT=0.3 PREFIX=m6 ... (self driving traffic cars; share of human driven
+#                       cars without V2X; both default to 0, which is the setup of every batch above)
 #
 # Then: ./dev.sh python3 tools/check_closed_loop.py bags/${PREFIX}_*
 #
@@ -19,11 +21,12 @@ W=$(cd "$(dirname "$0")/.." && pwd); B="python3 $W/tools/unity_bridge.py"
 IMG=ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda
 SCENE=Assets/Awsim/Scenes/AutowareSimulationURPDense.unity; DUR=${DUR:-300}
 SEED_LINE=$(grep -n "^  _seed: " "$W/../$SCENE" | cut -d: -f1)        # TrafficSimulator seed
+CAV_LINE=$(grep -n "^  _cavCount: " "$W/../$SCENE" | cut -d: -f1)      # CavFleet: self driving traffic cars
 cd "$W/.."
 set_seed() {    # edit the scene file while another scene is open, so Unity reloads it
   $B stop >/dev/null; sleep 2
   $B open_scene '{"path":"Assets/Awsim/Scenes/AutowareSimulationURPDemo.unity"}' >/dev/null
-  sed -i "${SEED_LINE}s/  _seed: .*/  _seed: $1/" $SCENE
+  sed -i "${SEED_LINE}s/  _seed: .*/  _seed: $1/; ${CAV_LINE}s/  _cavCount: .*/  _cavCount: ${2:-0}/" $SCENE
   $B open_scene "{\"path\":\"$SCENE\"}" >/dev/null
 }
 for seed in ${SEEDS:-1 2 3 4}; do
@@ -33,11 +36,11 @@ for seed in ${SEEDS:-1 2 3 4}; do
       [ "$free" -lt 3 ] && { echo "STOP: only ${free} GB free"; break 3; }
       name=${PREFIX:-run}_seed${seed}_${TAG:-${atk}_${frac}}
       [ -d $W/bags/$name ] && { echo "skip $name (exists)"; continue; }
-      set_seed $seed
+      set_seed $seed ${CAVS:-0}
       $B play >/dev/null; for i in $(seq 1 60); do $B status 2>/dev/null | grep -q '"is_playing": true' && break; sleep 1; done; sleep 3
       before=$(ls $W/bags)
       ( sleep $DUR; docker ps -q --filter ancestor=$IMG | xargs -r docker stop >/dev/null ) &
-      (cd $W && ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
+      (cd $W && ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
       wait
       new=$(comm -13 <(echo "$before") <(ls $W/bags) | head -1)
       [ -n "$new" ] && mv $W/bags/$new $W/bags/$name

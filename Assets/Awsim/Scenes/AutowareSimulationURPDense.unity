@@ -30144,6 +30144,7 @@ GameObject:
   - component: {fileID: 1331678035}
   - component: {fileID: 1331678034}
   - component: {fileID: 1331678036}
+  - component: {fileID: 1331678037}
   m_Layer: 0
   m_Name: CavV2X
   m_TagString: Untagged
@@ -30204,6 +30205,27 @@ MonoBehaviour:
   _horizon: 5
   _timeStep: 0.2
   _simStep: 0.02
+--- !u!114 &1331678037
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1331678033}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a0fe57029744867acb9644e1e166dbd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _cavCount: 0
+  _stateTopic: /cav/fleet/state
+  _commandTopic: /cav/fleet/cmd
+  _publishHz: 5
+  _routeAhead: 130
+  _commandTimeout: 0.5
+  _failBrake: -3
+  _maxAccel: 3.5
+  _maxBrake: 8
 --- !u!1 &1335989575
 GameObject:
   m_ObjectHideFlags: 0

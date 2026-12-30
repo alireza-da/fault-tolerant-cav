@@ -66,6 +66,7 @@ namespace CavV2X
         NpcVehicleSimulator _simulator;
         NpcVehicleConfig _config;
         MethodInfo _trafficLightDistance, _yieldingDistance;
+        CavFleet _fleet;
         bool _failed;
         double _nextPublish;
 
@@ -109,6 +110,7 @@ namespace CavV2X
                 if (stop != null) _minStopDistance = (float)stop.GetValue(null);
                 if (front != null) _minFrontVehicleDistance = (float)front.GetValue(null);
 
+                _fleet = FindFirstObjectByType<CavFleet>();
                 _publisher = AwsimRos2Node.CreatePublisher<autoware_perception_msgs.msg.PredictedObjects>(_topic, _qos.GetQosProfile());
                 Debug.Log($"[CavV2X] NpcPlanPublisher publishing {_topic} at {_publishHz} Hz " +
                           $"(horizon {_horizon} s, step {_timeStep} s; accel {_config.Acceleration}, decel {_config.Deceleration}/" +
@@ -131,6 +133,8 @@ namespace CavV2X
             {
                 if (state?.Vehicle == null || state.ShouldDespawn || state.FollowingLanes.Count == 0)
                     continue;
+                if (_fleet != null && _fleet.Drives(state.Vehicle.Id))
+                    continue;                                          // self driving: the NPC logic is not its plan
                 objects.Add(ToMessage(state, mgrs));
             }
             var msg = new autoware_perception_msgs.msg.PredictedObjects

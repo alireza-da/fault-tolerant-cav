@@ -26,8 +26,10 @@ from dataclasses import fields
 import rclpy
 from rclpy.node import Node
 from cav_v2x_msgs.msg import AttackLabel, V2xTransmission
+from std_msgs.msg import String
 
 from .actors import KIND_NPC, parse_station_name, split_station_id, station_name
+from .fleet import FLEET_TOPIC, parse_fleet
 from .attacks import AttackParams, Context, History, is_falsified, make_attack
 from .obu_emulator import V2X_QOS, stamp_seconds
 
@@ -50,6 +52,7 @@ class AttackInjector(Node):
             ("receivers", ["ego"]),         # equivocation targets; keep equal to the channel's receivers.
                                             # "*" = every station heard in the last second
             ("history_s", 10.0),
+            ("fleet_topic", FLEET_TOPIC),   # self driving cars are victims: never picked by attacker_fraction
             ("seed", 0),
         ])
         cfg = {x.name: x.value for x in p}
@@ -67,6 +70,7 @@ class AttackInjector(Node):
         self._seed = cfg["seed"]
         self._attack = None if cfg["attack"] in ("", "none") else make_attack(
             cfg["attack"], self._params, random.Random(f"{self._seed}:attack"))
+        self._cavs = set()
         self._explicit = {parse_station_name(n) for n in cfg["attackers"] if n}
         self._fraction = cfg["attacker_fraction"]
         self._start_after = cfg["start_after_s"]
@@ -80,6 +84,7 @@ class AttackInjector(Node):
         self._tx = self.create_publisher(V2xTransmission, cfg["out_topic"], V2X_QOS)
         self._labels = self.create_publisher(AttackLabel, cfg["labels_topic"], V2X_QOS)
         self.create_subscription(V2xTransmission, cfg["in_topic"], self._on_tx, V2X_QOS)
+        self.create_subscription(String, cfg["fleet_topic"], self._on_fleet, V2X_QOS)
         self.create_timer(10.0, self._log_stats)
         who = sorted(station_name(s) for s in self._explicit)
         self.get_logger().info(
@@ -87,12 +92,15 @@ class AttackInjector(Node):
                                           f"start after {self._start_after} s, params {self._params}"
                                           if self._attack else " (honest pass-through)"))
 
+    def _on_fleet(self, msg: String):
+        self._cavs = {v.station_id for v in parse_fleet(msg.data)}
+
     def is_attacker(self, sid: int) -> bool:
         if self._attack is None:
             return False
         if sid in self._explicit:
             return True
-        return split_station_id(sid)[0] == KIND_NPC and \
+        return split_station_id(sid)[0] == KIND_NPC and sid not in self._cavs and \
             random.Random(f"{self._seed}:{sid}").random() < self._fraction
 
     def _on_tx(self, tx: V2xTransmission):

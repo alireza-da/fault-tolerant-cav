@@ -72,8 +72,8 @@ def _num(x: float):
 
 
 class EgoApp(Node):
-    def __init__(self):
-        super().__init__("ego_app")
+    def __init__(self, name="ego_app"):
+        super().__init__(name)
         p = self.declare_parameters("", [
             ("receiver", "ego"),
             ("rx_prefix", "/v2x/rx"),
@@ -132,22 +132,43 @@ class EgoApp(Node):
                        "arc_held": 0, "red_remote": 0, "signal_stop": 0,
                        "diverge_behind": 0, "standoff": 0}
 
-        base = f"{c['rx_prefix']}/{station_name(self._sid)}"
-        self.create_subscription(V2xStatus, f"{base}/status", self._on_status, V2X_QOS)
-        self.create_subscription(V2xIntent, f"{base}/intent", self._on_intent, V2X_QOS)
+        self._action = None                 # action behind the latest command
+        self._inbox = []
+        self._open_actuators()
+        self._listen()
         self.create_subscription(TrackedObjects, c["actors_topic"], self._on_actors, qos_profile_sensor_data)
         if c["use_signals"]:
             self.create_subscription(TrafficLightGroupArray, c["signals_topic"], self._on_signals, 10)
         self._decision = self.create_publisher(String, c["decision_topic"], V2X_QOS)
-        self._control = self.create_publisher(Control, c["control_topic"], CONTROL_QOS)
-        self._gear = self.create_publisher(GearCommand, c["gear_topic"], CONTROL_QOS)
-        self._gear.publish(GearCommand(command=GearCommand.DRIVE))     # latched (transient local)
         self.create_timer(1.0 / c["rate_hz"], self._tick)
         self.create_timer(10.0, self._log_stats)
         self.get_logger().info(
-            f"ego app (trusting):{len(self._lmap.lanes)} lanes, listening on {base}/*, "
+            f"{self.get_name()} (trusting): {len(self._lmap.lanes)} lanes, "
             f"remote a [{self._remote.a_min}, {self._remote.a_max}] v <= {self._remote.v_max}, "
             f"ego a [{self._ego_lim.a_min}, {self._ego_lim.a_max}] v <= {self._ego_lim.v_max}")
+
+    # Overridden by cav_app.CavApp, which runs the same decisions on a traffic vehicle.
+
+    def _listen(self):
+        """(Re)subscribe to the V2X inbox of self._sid."""
+        for sub in self._inbox:
+            self.destroy_subscription(sub)
+        base = f"{self._cfg['rx_prefix']}/{station_name(self._sid)}"
+        self._inbox = [self.create_subscription(V2xStatus, f"{base}/status", self._on_status, V2X_QOS),
+                       self.create_subscription(V2xIntent, f"{base}/intent", self._on_intent, V2X_QOS)]
+        self.get_logger().info(f"listening on {base}/*")
+
+    def _open_actuators(self):
+        self._control = self.create_publisher(Control, self._cfg["control_topic"], CONTROL_QOS)
+        self._gear = self.create_publisher(GearCommand, self._cfg["gear_topic"], CONTROL_QOS)
+        self._gear.publish(GearCommand(command=GearCommand.DRIVE))     # latched (transient local)
+
+    def _to_end(self, arc: float) -> float:
+        """Distance to where the vehicle must park (the route end)."""
+        return self._route.length - arc
+
+    def _standoff_s(self, sender_id: int) -> float:
+        return self._cfg["standoff_s"]
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -246,7 +267,7 @@ class EgoApp(Node):
         now = self._now()
         self._stats["ticks"] += 1
         self._table.prune(now, self._cfg["forget_after_s"])
-        out = {"t": round(now, 3), "v2": round(ego.speed, 3)}
+        out = {"t": round(now, 3), "v2": round(ego.speed, 3), "me": station_name(self._sid)}
 
         arc = self._route.locate(self._lmap, ego.x, ego.y, ego.heading, self._arc)
         held = arc is None and self._arc is not None and now - self._arc_t <= self._cfg["arc_hold_s"]
@@ -258,6 +279,7 @@ class EgoApp(Node):
             self._stats["off_route"] += 1
             out.update(action="off_route", accel=None, pairs=[])
             self._decision.publish(String(data=json.dumps(out)))
+            self._action = "off_route"
             self.send(self._cfg["fail_brake"], 0.0)
             return
         else:
@@ -295,7 +317,7 @@ class EgoApp(Node):
                 key = (nb.sender_id, e.lane_ego, e.lane_remote)
                 # Latched per (remote, zone): without it the ego crept 3 ticks per standoff_s (livelock).
                 if action in (BEHIND, HOLD) and standoff_go(key in self._standoff, ego_still, remote_still, e.r1, e.r2,
-                                                            self._cfg["standoff_s"], self._cfg["standoff_gap_m"]):
+                                                            self._standoff_s(nb.sender_id), self._cfg["standoff_gap_m"]):
                     accel, action = self._ego_lim.a_max, STANDOFF
                     going.add(key)
                     self._stats["standoff"] += 1
@@ -325,7 +347,7 @@ class EgoApp(Node):
         self._stats["incompatible"] += incompatible
 
         st = steer(self._line, ego.x, ego.y, ego.heading, arc, ego.speed)
-        cruise = cruise_accel(ego.speed, st, self._route.length - arc)
+        cruise = cruise_accel(ego.speed, st, self._to_end(arc))
         if action == AHEAD:
             cmd = accel if ego.speed < self._ego_lim.v_max else min(0.0, cruise)
         else:
@@ -334,6 +356,7 @@ class EgoApp(Node):
                    steer=round(st, 4), incompatible=bool(incompatible), signal=sig,
                    neighbors=len(fresh), unmatched=unmatched, pairs=pairs)
         self._decision.publish(String(data=json.dumps(out)))
+        self._action = action
         self.send(cmd, st)
 
     def send(self, accel: float, steer_angle: float):
@@ -352,10 +375,8 @@ class EgoApp(Node):
             f"incompatible ticks {s['incompatible']} | red-held remote pairs {s['red_remote']}, signal-stop ticks {s['signal_stop']}")
 
 
-def main():
-    # Keep the context alive on SIGINT so the final brake command can still be sent.
-    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
-    node = EgoApp()
+def spin(node):
+    """Run until SIGINT, then send one brake command (init with SignalHandlerOptions.NO)."""
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
@@ -371,6 +392,12 @@ def main():
             time.sleep(0.2)     # let the reliable writer deliver it
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def main():
+    # Keep the context alive on SIGINT so the final brake command can still be sent.
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    spin(EgoApp())
 
 
 if __name__ == "__main__":
