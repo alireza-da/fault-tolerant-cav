@@ -17,7 +17,7 @@
 # Then: ./dev.sh python3 tools/check_closed_loop.py bags/${PREFIX}_*
 #
 # Bags are archived zstd-compressed (about 15x, lossless). To read one: zstd -d -k bags/<bag>/*.db3.zst,
-# then rm bags/<bag>/*.db3 when done. Archive new ones with: zstd -T0 -10 --rm bags/<bag>/*.db3
+# then rm bags/<bag>/*.db3 when done. ARCHIVE=1 does it after each run. Archive new ones with: zstd -T0 -10 --rm bags/<bag>/*.db3
 set -u
 W=$(cd "$(dirname "$0")/.." && pwd); B="python3 $W/tools/unity_bridge.py"
 CONTAINER=cav_run_$$          # only this runner's own container is stopped at the end of a run
@@ -47,6 +47,7 @@ for seed in ${SEEDS:-1 2 3 4}; do
       wait
       new=$(comm -13 <(echo "$before") <(ls $W/bags) | head -1)
       [ -n "$new" ] && mv $W/bags/$new $W/bags/$name
+      [ -n "${ARCHIVE:-}" ] && zstd -q -T0 -10 --rm $W/bags/$name/*.db3
       echo "$(date +%H:%M) $name ($(du -sh $W/bags/$name 2>/dev/null | cut -f1)) $(grep -o 'attackers active: \[[^]]*\]' /tmp/$name.log | tail -1 | cut -c1-80)"
     done
   done

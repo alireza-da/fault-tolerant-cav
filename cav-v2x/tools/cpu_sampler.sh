@@ -5,5 +5,5 @@
 IMG=ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda; out=$1
 until docker ps -q --filter ancestor=$IMG | grep -q .; do sleep 1; done
 while c=$(docker ps -q --filter ancestor=$IMG | head -1); [ -n "$c" ]; do
-  sleep 20; docker exec $c ps -eo pcpu,rss,etimes,args 2>/dev/null | grep -E "obu_emulator|attack_injector|channel_emulator|ego_app|bag record" | grep -v grep | awk -v t=$(date +%T) '{print t, $1, int($2/1024)"MB", $3"s", $5, $6, $7}' >> $out
+  sleep 20; docker exec $c ps -eo pcpu,rss,etimes,args 2>/dev/null | grep -E "obu_emulator|attack_injector|channel_emulator|ego_app|cav_app|sensor_emulator|bag record" | grep -v grep | awk -v t=$(date +%T) '{print t, $1, int($2/1024)"MB", $3"s", $5, $6, $7}' >> $out
 done
