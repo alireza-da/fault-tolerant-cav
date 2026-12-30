@@ -18,7 +18,7 @@
 # then rm bags/<bag>/*.db3 when done. Archive new ones with: zstd -T0 -10 --rm bags/<bag>/*.db3
 set -u
 W=$(cd "$(dirname "$0")/.." && pwd); B="python3 $W/tools/unity_bridge.py"
-IMG=ghcr.io/autowarefoundation/autoware:latest-humble-runtime-cuda
+CONTAINER=cav_run_$$          # only this runner's own container is stopped at the end of a run
 SCENE=Assets/Awsim/Scenes/AutowareSimulationURPDense.unity; DUR=${DUR:-300}
 SEED_LINE=$(grep -n "^  _seed: " "$W/../$SCENE" | cut -d: -f1)        # TrafficSimulator seed
 CAV_LINE=$(grep -n "^  _cavCount: " "$W/../$SCENE" | cut -d: -f1)      # CavFleet: self driving traffic cars
@@ -39,8 +39,8 @@ for seed in ${SEEDS:-1 2 3 4}; do
       set_seed $seed ${CAVS:-0}
       $B play >/dev/null; for i in $(seq 1 60); do $B status 2>/dev/null | grep -q '"is_playing": true' && break; sleep 1; done; sleep 3
       before=$(ls $W/bags)
-      ( sleep $DUR; docker ps -q --filter ancestor=$IMG | xargs -r docker stop >/dev/null ) &
-      (cd $W && ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} sensor:=${SENSOR:-false} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
+      ( sleep $DUR; docker stop $CONTAINER >/dev/null ) &
+      (cd $W && CAV_CONTAINER=$CONTAINER ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} sensor:=${SENSOR:-false} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
       wait
       new=$(comm -13 <(echo "$before") <(ls $W/bags) | head -1)
       [ -n "$new" ] && mv $W/bags/$new $W/bags/$name

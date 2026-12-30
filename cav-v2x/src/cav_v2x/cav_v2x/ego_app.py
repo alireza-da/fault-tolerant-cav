@@ -49,7 +49,7 @@ from std_msgs.msg import String
 
 from .actors import actor_from_tracked_object, decode_object_id, parse_station_name, station_name
 from .conflict import AHEAD, BEHIND, GREEN, Intent, Limits, Scenario, classify
-from .controller import HOLD, STANDOFF, Stillness, command, standoff_go, stop_accel
+from .controller import HOLD, STANDOFF, Stillness, command, creep_accel, standoff_go, stop_accel
 from .lanemap import DEFAULT_MAP, LaneMap
 from .neighbors import IntentClaim, Neighbor, NeighborTable, StatusClaim
 from .obu_emulator import V2X_QOS, stamp_seconds
@@ -86,6 +86,7 @@ class EgoApp(Node):
             ("forget_after_s", 5.0),
             ("horizon_m", 100.0),
             ("use_intent", True),
+            ("creep", False),                   # move up to the zone edge while waiting (controller.creep_accel)
             # On-board sensor (cav_v2x.sensor_emulator): seen vehicles that no V2X claim accounts for
             # (silent cars, false claims) join the analysis as status-only remotes. Claims are still
             # trusted: a claim the sensor does NOT confirm, such as a ghost, is not removed.
@@ -337,6 +338,9 @@ class EgoApp(Node):
                 scn = Scenario(L=0.0, l=0.0, remote=self._remote, ego=self._ego_lim, s1=e.s1, s2=e.s2)
                 c = classify(scn, e.r1, st.speed, e.r2, ego.speed, intent)
                 accel, action = command(c.decision, e.r2, ego.speed, c.b.tq1, self._ego_lim, self._cfg["stop_margin_m"])
+                if self._cfg["creep"] and action in (BEHIND, HOLD) and accel <= 0.0:
+                    move_up = creep_accel(e.r2, ego.speed, self._cfg["stop_margin_m"])
+                    accel = accel if move_up is None else move_up
                 key = (nb.sender_id, e.lane_ego, e.lane_remote)
                 # Latched per (remote, zone): without it the ego crept 3 ticks per standoff_s (livelock).
                 if action in (BEHIND, HOLD) and standoff_go(key in self._standoff, ego_still, remote_still, e.r1, e.r2,

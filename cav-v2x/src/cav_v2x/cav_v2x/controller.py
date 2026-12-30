@@ -78,6 +78,18 @@ def command(decision: Optional[str], r2: float, v2: float, tq1: float, ego: Limi
     return stop_accel(r2, v2, ego, margin), HOLD
 
 
+def creep_accel(r2: float, v2: float, margin: float, v_creep: float = 3.0, accel: float = 1.0,
+                brake: float = 2.0, react_s: float = 0.5) -> Optional[float]:
+    """Move up slowly to `margin` before the zone while waiting there, or None if (almost) there or
+    already faster. Not in the paper: (37) brakes to the edge from the current speed, so a car that
+    stopped earlier (a queue, a red light) is given 0 and never moves up. Two such cars wait for each
+    other out of reach of the standoff rule (bags/mixtest_seed1_honest, npc0 and npc21, 22 m short).
+    Never gives up the ability to stop at the margin with `brake`."""
+    if v2 >= v_creep or v2 * v2 / (2.0 * brake) + v2 * react_s + 0.5 >= r2 - margin:
+        return None
+    return accel
+
+
 STANDOFF = "standoff_go"
 
 

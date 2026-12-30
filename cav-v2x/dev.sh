@@ -38,7 +38,7 @@ fi
 # gracefully. Without both, ros2 launch is either SIGKILLed after 10 s (no
 # --init) or torn down by SIGTERM (no --stop-signal), and rosbag2 never writes
 # metadata.yaml. Recover such a bag with `ros2 bag reindex -s sqlite3 <dir>`.
-exec docker run --rm --init --stop-signal SIGINT --stop-timeout 30 "${TTY[@]}" \
+exec docker run --rm ${CAV_CONTAINER:+--name "$CAV_CONTAINER"} --init --stop-signal SIGINT --stop-timeout 30 "${TTY[@]}" \
   --network host --ipc host \
   --user "$(id -u):$(id -g)" \
   -e HOME=/ws/.home \

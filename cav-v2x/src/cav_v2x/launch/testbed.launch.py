@@ -55,7 +55,9 @@ def generate_launch_description():
         "attack": LaunchConfiguration("attack"),
         "attacker_fraction": ParameterValue(LaunchConfiguration("attacker_fraction"), value_type=float),
     }
-    sensor = {"use_sensor": ParameterValue(LaunchConfiguration("sensor"), value_type=bool)}
+    sensor = {"use_sensor": ParameterValue(LaunchConfiguration("sensor"), value_type=bool),
+              # Waiting cars move up to the zone only in mixed traffic; off reproduces the older batches.
+              "creep": ParameterValue(PythonExpression([LaunchConfiguration("cavs"), " > 0"]), value_type=bool)}
     traffic = {"silent_fraction": ParameterValue(LaunchConfiguration("silent_fraction"), value_type=float)}
 
     def network(context):

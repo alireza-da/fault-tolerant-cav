@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from cav_v2x.conflict import AHEAD, BEHIND, INF, TABLE_I, distance_in
+from cav_v2x.conflict import AHEAD, BEHIND, INF, TABLE_I, Limits, distance_in
 from cav_v2x.controller import HOLD, command, merge_behind_accel, stop_accel
 
 EGO = TABLE_I.ego            # a in [-8, 4], v in [0, 35]
@@ -100,3 +100,16 @@ def test_standoff_go_triggers_on_mutual_stillness_and_stays_latched():
     assert not go(False, 10.0, 10.0, r1=-0.2)    # remote already nosed into the zone: never
     assert not go(True, 0.0, 10.0, r1=0.0)
     assert not standoff_go(False, 10.0, 10.0, 1.5, 2.0, standoff_s=0.0, gap_m=5.0)   # rule off
+
+
+def test_creep_moves_a_stopped_car_up_and_stops_at_the_margin():
+    from cav_v2x.controller import creep_accel, stop_accel
+    ego, r2, v = Limits(a_min=-4.0, a_max=2.5, v_min=0.0, v_max=8.0), 22.0, 0.0
+    for _ in range(2000):
+        u = creep_accel(r2, v, 2.0)
+        u = stop_accel(r2, v, ego, 2.0) if u is None else u
+        v = max(0.0, v + u * 0.05)
+        r2 -= v * 0.05
+        assert v < 3.1 and r2 > 1.9
+    assert v < 0.05 and r2 < 5.0                    # within reach of the standoff rule
+    assert creep_accel(22.0, 8.0, 2.0) is None      # a normal approach is left to (37)

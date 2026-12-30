@@ -135,6 +135,8 @@ def main():
     ap.add_argument("--seconds", type=float, default=40.0)
     ap.add_argument("--no-apps", action="store_true")
     ap.add_argument("--silent", action="store_true", help="the second car of each pair is human driven, silent, constant speed")
+    ap.add_argument("--from-rest", action="store_true", help="start standing still, as after a red light")
+    ap.add_argument("--no-creep", action="store_true")
     ap.add_argument("--sensor", action="store_true", help="give the CAVs the on-board sensor")
     args = ap.parse_args()
     if os.environ.get("ROS_DOMAIN_ID", "0") == "0":
@@ -142,6 +144,9 @@ def main():
 
     cars = make_pairs(LaneMap(), args.pairs)
     print(f"{len(cars)} cars; lanes at the zones: {[c.lanes for c in cars]}")
+    if args.from_rest:
+        for c in cars:
+            c.v = 0.0
     cavs = cars[::2] if args.silent else cars
     rclpy.init()
     node = Node("mini_fleet_sim")
@@ -172,7 +177,8 @@ def main():
         if args.sensor:
             start("sensor_emulator", "sensor_emulator")
         for k in range(len(cavs)):
-            start("cav_app", f"cav_app{k}", f"use_sensor:={str(args.sensor).lower()}", f"slot:={k}", f"decision_topic:=/cav/slot{k}/decision")
+            start("cav_app", f"cav_app{k}", f"use_sensor:={str(args.sensor).lower()}",
+                  f"creep:={str(not args.no_creep).lower()}", f"slot:={k}", f"decision_topic:=/cav/slot{k}/decision")
             node.create_subscription(String, f"/cav/slot{k}/decision", on_decision, V2X_QOS)
 
     t, conflicts, n = 100.0, {}, 0
