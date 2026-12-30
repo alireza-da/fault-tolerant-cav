@@ -64,9 +64,9 @@
 
 \author{Alireza~Davoodi%
 \thanks{A. Davoodi is with Shiraz University of Technology, Shiraz, Iran. This report is part of the author's MSc thesis work, supervised by Dr. Omid Bushehrian.}%
-\thanks{Revision 2026-12-13. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{31c5899a}.}}
+\thanks{Revision 2026-12-30. The report describes the repository github.com/alireza-da/fault-tolerant-cav, branch \texttt{thesis/\allowbreak{}cav-v2x}, whose code is at commit \texttt{f90cd254}.}}
 
-\markboth{Technical Report, Revision 2026-12-13}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
+\markboth{Technical Report, Revision 2026-12-30}{Davoodi: A V2X Testbed on AWSIM for Fault-Tolerant Cooperative Maneuvering}
 
 \maketitle
 
@@ -93,7 +93,7 @@ The report presents the architecture of the testbed and the reasons for its main
 Platform problems met while bringing up AWSIM and Autoware on Linux are recorded in a companion technical note~\cite{davoodi2026platform}. This report refers to them by their stable issue numbers (Issue~04 to Issue~19).
 
 \begin{table}[!t]
-\caption{Progress of the Testbed at Revision 2026-12-13}
+\caption{Progress of the Testbed at Revision 2026-12-30}
 \label{tab:progress}
 \centering
 \footnotesize
@@ -106,7 +106,7 @@ Step & Content & State \\
 2 & V2X message package, on-board unit (OBU) emulator, channel emulator, recorder & Done \\
 3 & Honest two-vehicle baseline; numerical check of the conflict charts of~\cite{wang2023conflict} & Done \\
 4 & Attack injector (VeReMi set and conflicting intent), ground-truth labels & In progress (part A done, part B in progress) \\
-5 & Connected ego: closed loop on the charts of~\cite{wang2023conflict} (the trusting baseline), honest and attacked runs & In progress (parts A, C, D and E done) \\
+5 & Connected ego: closed loop on the charts of~\cite{wang2023conflict} (the trusting baseline), honest and attacked runs & In progress (parts A, C, D, E and F done) \\
 6 & Trust module, adaptive charts, comparison against a plausibility baseline & Planned \\
 \bottomrule
 \end{tabularx}
@@ -699,6 +699,21 @@ In one run of step 5D (\texttt{d5\_\allowbreak{}seed4\_\allowbreak{}const\_\allo
 \item Like the red-light rule (Section~\ref{sec:impl-signals}), it trusts honest drivers: a sender that falsely claims to be parked can lure the ego, which is an attack surface for step 5H.
 \end{itemize}
 The latch and the zone check were added after closed-loop runs exposed a livelock and a conflict (Section~\ref{sec:res-standoff}). Unit tests cover the trigger, the latch, a remote in the zone and the switch-off (\texttt{pytest}: 94 passed), and the validator counts \texttt{standoff\_\allowbreak{}go} ticks.
+
+\subsection{Step 5F: Graph Dataset Export}
+\label{sec:impl-graphs}
+
+Step 5F (commit \texttt{f90cd254}) turns recorded bags into a dataset of graphs for a misbehavior detector based on a GNN. It is an offline tool; nothing in the closed loop changes.
+\begin{itemize}
+\item \texttt{tools/\allowbreak{}export\_\allowbreak{}graphs.\allowbreak{}py} builds one graph every \SI{0.5}{\second} (the tick) from the messages on air in the last \SI{1}{\second} (the window). A node is one \emph{claimed} sender identifier in that window, so ghosts are nodes of their own.
+\item Node features come from the pure module \texttt{cav\_\allowbreak{}v2x/\allowbreak{}graph\_\allowbreak{}features.\allowbreak{}py} and use only what a receiver can know: 26 values for the latest status and intent claims, the message counts, how far the claimed speed and acceleration lie outside the own intent of the sender, kinematic residuals between consecutive statuses (position, acceleration, yaw rate, implied acceleration), gaps and non-advancing counts or stamps, the age of the messages, the lane score of the claimed pose from the lane map, and the disagreement between targeted intents (number of versions and spread of the upper speed bound). Residuals are raw numbers, never thresholded, because honest NPCs brake at up to \SI{20}{\metre\per\second\squared} and break their intents approximately \SI{7}{\percent} of the time.
+\item Edges are of two types. A \emph{heard} edge runs from a receiver to a claimed sender when a message claiming that sender reached the receiver: the physical transmitter lay within the channel range of \SI{300}{\metre} and the receiver was among the targets, if any. Every real station is a receiver, as with \texttt{receivers: ["*"]} (Section~\ref{sec:impl-receivers}). A \emph{near} edge joins, in both directions, two senders whose claimed positions lie within \SI{30}{\metre}.
+\item Labels are stored in a separate file per bag, so that no detector reads them by mistake. Each message is joined to its attack label on (sender, kind, message count, stamp, targets), first in first out, because a replay repeats the key of the message it copies. Per node, the label file holds the number of messages and of falsified messages, the main attack type, whether the identifier is a ghost and whether an attacker station transmitted it.
+\item Splits are by seed, that is, by whole run, never by tick: seed 3 is the validation split, seed 4 the test split and seeds 1 and 2 the training split.
+\item \texttt{tools/\allowbreak{}export\_\allowbreak{}graphs.\allowbreak{}sh} unpacks a zstd bag on the host (the container has no zstd), exports it in the container and removes the unpacked database again. \texttt{tools/\allowbreak{}check\_\allowbreak{}graphs.\allowbreak{}py} validates an export and prints, per attack, the single features that best separate falsified from genuine nodes.
+\item Simulator truth enters only the edges (who was in range of the transmitter) and the labels, never the node features. The heard edges use the positions at the tick rather than at each message, which is marked in the code as a shortcut: a station moves at most approximately \SI{17}{\metre} in a window, against a range of \SI{300}{\metre}, and with a loss of 0 no message is lost.
+\end{itemize}
+Unit tests cover the features and the proximity pairs (\texttt{pytest}: 100 passed).
 
 % =====================================================================
 \section{Verification and Results}
@@ -1347,6 +1362,44 @@ Honest, seeds 1--4 & -- & 4 of 4 (\SI{150}{\second}) \\
 \subsubsection{Limits of This Evidence}
 The rule fired \emph{zero} times in the final batch. The deadlock of step 5D did not recur because the traffic differed, and the better completion counts therefore cannot be attributed to the rule. The rule is supported by the unit tests and by the geometry of the step 5D deadlock (npc36 at $r_1 = \SI{1.37}{\metre} > 0$ would trigger it), but not yet by a closed-loop standoff that it resolved. Ghosts at fraction 0.3 still block the ego. At the junction of lanelet 361 against 358/486, where standoffs recur, an NPC waiting to turn noses into the zone, so the ego correctly keeps waiting; that deadlock is now the safe outcome, not a fixed one.
 
+\subsection{Step 5F: Graph Dataset}
+\label{sec:res-graphs}
+
+\subsubsection{Conditions}
+All 60 attacked and honest closed-loop bags recorded with the current V2X layer were exported: batches \texttt{c5w} (8), \texttt{d5} (24), \texttt{l5} (12, including the four accidental \texttt{+8} runs), \texttt{s5} (13) and \texttt{e5} (3). Every bag comes from runs with a single connected ego and NPCs that send V2X messages. The command was \texttt{tools/\allowbreak{}export\_\allowbreak{}graphs.\allowbreak{}sh bags/c5w\_* bags/d5\_* bags/l5\_* bags/s5\_* bags/e5\_*} with the default parameters, followed by \texttt{./dev.sh python3 tools/\allowbreak{}check\_\allowbreak{}graphs.\allowbreak{}py}. The export ran on 2026-12-15 and 2026-12-30 and took approximately \SI{1}{\minute} per bag; three bags of the first pass were cut off when a recording run elsewhere stopped the containers of the image and were exported again.
+
+\subsubsection{Integrity}
+The validator found all 60 bags consistent: labels aligned with nodes, both ends of every edge in the tick of the edge, and no self-loops. The dataset has \num{34650} ticks, \num{1291636} nodes, \num{16591069} heard edges and \num{2455038} near edges, built from \num{7100090} messages; it occupies \SI{59}{\mega\byte}. Eight messages had no label: one each in \texttt{d5\_\allowbreak{}seed2\_\allowbreak{}ghost\_\allowbreak{}sybil\_\allowbreak{}0.1}, \texttt{s5\_\allowbreak{}seed1\_\allowbreak{}ghost\_\allowbreak{}sybil\_\allowbreak{}0.3} and \texttt{s5\_\allowbreak{}seed4\_\allowbreak{}ghost\_\allowbreak{}sybil\_\allowbreak{}0.3}, and five in \texttt{e5\_\allowbreak{}seed1\_\allowbreak{}equiv0.3\_\allowbreak{}all}. In the case examined (ghost status 580 at \SI{179.5}{\second}), the label was missing from the bag while the labels of statuses 579 and 581 were present, so the recorder dropped it, as it drops a small share of other topics; the node stays labeled as falsified through its neighbors in the window. The validator therefore accepts at most one unlabeled message in \num{10000}.
+
+\subsubsection{Separability of Single Features}
+Table~\ref{tab:graphs} gives, per attack, the share of falsified nodes and the single feature that best separates falsified from genuine nodes, measured by the area under the receiver operating characteristic curve (AUC, 0.5 is chance). This is a diagnostic of the export, not a detector. A constant position offset moves the claimed pose off its lane, which the lane score alone exposes almost perfectly; a speed offset breaks the kinematic residuals; equivocation is visible in the disagreement features by construction. Ghost Sybils and intent shifts are the hard cases: no single feature of the sender itself exceeds an AUC of 0.77, which is where the graph is expected to help.
+
+\begin{table}[!t]
+\caption{Falsified Nodes and Best Single Feature per Attack (All 60 Bags)}
+\label{tab:graphs}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Yrrlr@{}}
+\toprule
+Attack & Nodes & Falsified & Best feature & AUC \\
+\midrule
+\texttt{const\_\allowbreak{}pos\_\allowbreak{}offset} & \num{167132} & \num{34778} & lane score & 0.99 \\
+\texttt{const\_\allowbreak{}speed\_\allowbreak{}offset} & \num{74307} & \num{65854} & accel.\ residual & 0.95 \\
+\texttt{const\_\allowbreak{}speed\_\allowbreak{}offset} (+8) & \num{73971} & \num{71595} & position residual & 1.00 \\
+\texttt{intent\_\allowbreak{}equivocation} & \num{7359} & \num{2396} & intent versions & 1.00 \\
+\texttt{ghost\_\allowbreak{}sybil} & \num{508691} & \num{211578} & lane score & 0.69 \\
+\texttt{intent\_\allowbreak{}shift} & \num{222685} & \num{104253} & upper accel.\ bound & 0.77 \\
+Honest (5 attack-free kinds) & \num{237491} & 0 & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Splits}
+The training split has 31 bags (\num{648937} nodes, \SI{38.1}{\percent} falsified), the validation split 14 bags (\num{313198} nodes, \SI{39.1}{\percent}) and the test split 15 bags (\num{329501} nodes, \SI{36.6}{\percent}).
+
+\subsubsection{Limits of This Evidence}
+All bags come from a single connected ego among NPCs, so the dataset contains no second connected vehicle; mixed traffic with several connected vehicles started after this export and needs new runs, which the export handles without change. Equivocation occurs only in one run of seed 1 and is therefore absent from the validation and test splits. The lure runs use an attacker fraction of 1.0, so in those bags almost every node is falsified. The near-perfect separation of the offset attacks reflects how the attacks are implemented (a constant offset on every message), not the difficulty of detecting a careful attacker.
+
 % =====================================================================
 \section{Limitations and Future Work}
 \label{sec:limits}
@@ -1383,9 +1436,11 @@ The testbed as a whole has the following limitations.
 
 \subsection{Next Steps}
 
-Step 4B is in progress, and the remaining parts of step 5 are planned as follows; signal awareness, the attacked and lure runs of step 5D and the multiple receivers of step 5E, formerly listed here, are complete (Sections~\ref{sec:impl-signals}, \ref{sec:res-step5d}, \ref{sec:res-step5dl} and~\ref{sec:impl-receivers}).
+Step 4B is in progress, and the remaining parts of step 5 are planned as follows; signal awareness, the attacked and lure runs of step 5D, the multiple receivers of step 5E and the graph dataset export of step 5F, formerly listed here, are complete (Sections~\ref{sec:impl-signals}, \ref{sec:res-step5d}, \ref{sec:res-step5dl}, \ref{sec:impl-receivers} and~\ref{sec:impl-graphs}).
 \begin{itemize}
-\item Step 5F, graph dataset export: an offline tool that turns a bag into per-tick graphs for the GNN, with nodes for the claimed senders (ghosts included), features that a receiver can know, edges from the receiver views and from the proximity of claims, labels from the attack labels in a separate file, and splits by run or seed, never by tick.
+\item Step 5G, baselines before the GNN: plausibility checks in the style of F2MD~\cite{kamel2020f2md} and the simple trust score of the thesis proposal, evaluated on the splits of the graph dataset.
+\item Step 5H, defence: a per-sender confidence from the GNN or the trust score widens the intent envelope of a distrusted sender toward the physical limits, or discards its status, before the charts are computed.
+\item Mixed traffic with several connected vehicles: new runs, exported with the same tool, so that the dataset is not limited to a single connected ego.
 \end{itemize}
 
 Step 6 adds the trust module, adaptive charts, and a comparison against a plausibility baseline such as F2MD~\cite{kamel2020f2md}. The thesis proposal describes the method in three parts: a trust score obtained from sensor cross-checks, temporal consistency and a lightweight Byzantine-fault-tolerant (BFT) local consensus; trust-weighted conflict charts; and a resilient action among merge ahead, merge behind and hold. The design constraints identified in this report apply to it: honest NPCs brake at up to \SI{20}{\metre\per\second\squared}, honest kinematic glitches occur, and honest intents are broken approximately \SI{7}{\percent} of the time.
@@ -1394,7 +1449,7 @@ Step 6 adds the trust module, adaptive charts, and a comparison against a plausi
 \section{Conclusion}
 \label{sec:conclusion}
 
-A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. In honest closed-loop runs without signal information the trusting ego produced no conflicts in 88 interactions, but it failed to complete the route in four of eight runs because a remote waiting at a red light keeps the merge-ahead chart yellow indefinitely. With traffic-signal states received over V2I, it completed all eight runs with no conflicts in 248 interactions and no red-light violations. Under attack, the trusting ego produced no conflict in 638 interactions; ghost vehicles instead blocked it, so against these attacks it lost liveness rather than safety, and even targeted lures from every vehicle produced no conflict. Every present station can now be a receiver, which gives equivocation real targets at about \SI{70}{\percent} of one core for the channel emulator. The next steps are the graph dataset export and the trust module itself.
+A V2X testbed for the study of cooperative maneuvering with Byzantine senders was built on AWSIM. Ground truth for every actor and plans for every NPC are published from Unity; emulated OBUs, a per-receiver channel and a labeling attack injector run in ROS 2; and a connected ego drives on the conflict charts of~\cite{wang2023conflict} through the Autoware control interface. The implementation of the charts agreed with direct simulation of the underlying model in every sampled state, and no red claim was contradicted on honest urban traffic under the measured limits. Dense traffic exposed honest emergency braking as the main tension for any trust model, and a plan-based honest intent made the charts markedly more decisive while being broken approximately \SI{7}{\percent} of the time. An intent-shift attack produced only lures, which is the threat the trust module must detect. In honest closed-loop runs without signal information the trusting ego produced no conflicts in 88 interactions, but it failed to complete the route in four of eight runs because a remote waiting at a red light keeps the merge-ahead chart yellow indefinitely. With traffic-signal states received over V2I, it completed all eight runs with no conflicts in 248 interactions and no red-light violations. Under attack, the trusting ego produced no conflict in 638 interactions; ghost vehicles instead blocked it, so against these attacks it lost liveness rather than safety, and even targeted lures from every vehicle produced no conflict. Every present station can now be a receiver, which gives equivocation real targets at about \SI{70}{\percent} of one core for the channel emulator. The recorded runs were exported into a graph dataset of \num{1291636} labeled sender nodes, in which offset and equivocation attacks are visible in single features while ghost Sybils and intent shifts are not. The next steps are the baselines and the trust module itself.
 
 % =====================================================================
 \appendices

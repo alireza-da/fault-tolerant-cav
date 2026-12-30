@@ -26,6 +26,7 @@ on the workstation.
 
 | ID | Results date | Step | Runs | Code commit | Validator result | Report section |
 |---|---|---|---|---|---|---|
+| g5 | 2026-12-30 | 5F graph dataset (export of existing bags, no new runs) | 60 bags exported | `f90cd254` | 60 bags OK; 8 of 7,100,090 messages unlabelled | IV-K, V-N |
 | vid | 2026-12-15 | Demo video for the site | 2 | `31c5899a` | not run (footage, not evidence) | none |
 | s5 | 2026-12-13 | Standoff rule (final) | 13 | `31c5899a` | 0 conflicts, 0 red runs; rule fired 0 times | V-M |
 | s5b | 2026-12-13 | Standoff rule (latched, no zone check) | 4 kept | uncommitted | 1 conflict (the reason for the zone check) | V-M |
@@ -37,6 +38,38 @@ on the workstation.
 | c5w | 2026-12-09 | 5C part 2 | 8 | `2e6c1533` | 24/24 | V-I |
 | c5v | 2026-12-09 | 5C part 2 (intermediate) | not recorded | uncommitted | not used | V-I |
 | c5 | 2026-12-09 | 5C part 1 | 8 | `d7ed9eb4` (from memory, consistent with file times; validator `2e6c1533`) | 12/16 | V-H |
+
+## g5: graph dataset export (step 5F)
+
+- **What:** not a new batch of runs. Every bag of `c5w` (8), `d5` (24), `l5` (12, including the
+  four `+8` runs), `s5` (13) and `e5` (3) exported into per tick graphs for the GNN. All bags come
+  from runs with a single connected ego among NPCs that send V2X.
+- **Code:** `f90cd254` (`cav_v2x/graph_features.py`, `tools/export_graphs.py`,
+  `tools/export_graphs.sh`, `tools/check_graphs.py`). Tests: pytest 100 passed.
+- **Parameters (defaults):** tick 0.5 s, window 1.0 s, range 300 m (heard edges), near 30 m (near
+  edges), validation seed 3, test seed 4, the rest training.
+- **Command:** `tools/export_graphs.sh bags/c5w_* bags/d5_* bags/l5_* bags/s5_* bags/e5_*`
+  (unpacks each zstd bag on the host, exports in the container, removes the `.db3`). Output in
+  `data/graphs/` (gitignored, 59 MB): `<bag>.npz`, `<bag>.labels.npz` and `manifest.json` (merged per
+  bag, so new bags can be added with the same command). About 1 min per bag.
+- **History:** first pass 2026-12-15 (15 bags; three bags were cut off by SIGINT when a recording
+  run stopped every container of the image); rest 2026-12-30 (45 bags, including `c5w_seed1_intent`
+  again). Do not run `tools/run_experiment.sh` while an export runs: it ends each run with
+  `docker stop` on every container of the image.
+- **Validator:** `./dev.sh python3 tools/check_graphs.py` → 60 bags OK (labels aligned, edge ticks,
+  no self loops); 8 of 7,100,090 messages unlabelled (one each in `d5_seed2_ghost_sybil_0.1`,
+  `s5_seed1_ghost_sybil_0.3`, `s5_seed4_ghost_sybil_0.3`, five in `e5_seed1_equiv0.3_all`). In the
+  case examined (ghost status 580 at 179.5 s) the label is missing from the bag while 579 and 581
+  are labelled, so the recorder dropped it; the validator allows at most 1 in 10,000.
+- **Result:** 34,650 ticks, 1,291,636 nodes, 16,591,069 heard and 2,455,038 near edges. Splits:
+  train 31 bags (648,937 nodes, 38.1% falsified), val 14 (313,198, 39.1%), test 15 (329,501,
+  36.6%). Best single feature per attack (AUC): `const_pos_offset` lane_score 0.99,
+  `const_speed_offset` accel_residual 0.95, `+8` runs pos_residual 1.00, equivocation
+  intent_versions 1.00, `ghost_sybil` lane_score 0.69, `intent_shift` intent_a_hi 0.77.
+- **Caveats:** single connected ego only (mixed traffic with several connected vehicles came after,
+  commit `a7b12ac5`, and needs new runs). Equivocation exists only in seed 1, so it is absent from
+  val and test. Lure runs have attacker fraction 1.0. Offset attacks are near trivially separable
+  because the injector applies a constant offset to every message.
 
 ## vid: demo video for the project site
 

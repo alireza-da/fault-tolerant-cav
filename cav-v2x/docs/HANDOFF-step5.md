@@ -47,6 +47,14 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 > earlier versions failed: a livelock without the latch (s5a) and a near-miss without the zone check
 > (s5b). In the final batch (s5) the rule never fired, so it is backed by tests and the 5D geometry,
 > not yet by a resolved standoff. See the testbed report, Sections IV-J and V-M, and `EXPERIMENTS.md`.
+>
+> Status update, 2026-12-30: Section 5.F is complete (commit f90cd254). All 60 bags of c5w, d5, l5,
+> s5 and e5 were exported into `data/graphs/` (1,291,636 sender nodes, labels in separate files,
+> splits by seed: val 3, test 4). Offset and equivocation attacks show in single features (AUC 0.95
+> to 1.00); ghost_sybil (0.69) and intent_shift (0.77) do not, which is where the graph should help.
+> The dataset has a single connected ego. Section 1.4 below is outdated: commit a7b12ac5 added mixed
+> traffic with several self driving cars and silent human driven cars. See the testbed report,
+> Sections IV-K and V-N, and `EXPERIMENTS.md` (g5). The next step is 5.G.
 
 ---
 
