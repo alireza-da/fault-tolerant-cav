@@ -1,6 +1,6 @@
 # Thesis Documentation Index
 
-MSc thesis, Shiraz University of Technology. Author: Alireza Davoodi; supervisor: Dr. Omid Boushehrian.
+MSc thesis, Shiraz University of Technology. Author: Alireza Davoodi; supervisor: Dr. Omid Bushehrian.
 *Proposing a model for enhancing fault tolerance in connected autonomous vehicle environments.*
 
 The baseline is the conflict analysis of Wang *et al.* [1], which assumes that every

@@ -53,7 +53,7 @@ Everything in Section 4 is untested. Nothing has been compiled, built or run.
 ## 1. The project
 
 The project is an MSc thesis at Shiraz University of Technology by Alireza Davoodi, supervised by
-Dr. Omid Boushehrian, entitled *"Proposing a model for enhancing fault tolerance in connected
+Dr. Omid Bushehrian, entitled *"Proposing a model for enhancing fault tolerance in connected
 autonomous vehicle environments"*.
 
 - Baseline paper: H. M. Wang et al., "Conflict Analysis for Cooperative Maneuvering With Status
