@@ -11,7 +11,7 @@ using Awsim.Usecase.TrafficSimulation;
 namespace CavV2X
 {
     /// <summary>
-    /// Turns the first <see cref="_cavCount"/> traffic cars into self driving connected vehicles
+    /// Turns <see cref="_cavCount"/> traffic cars into self driving connected vehicles
     /// (CAVs), each driven by its own cav_app process (cav-v2x/src/cav_v2x). 0 = off: the traffic
     /// is then untouched.
     ///
@@ -35,7 +35,7 @@ namespace CavV2X
     [DefaultExecutionOrder(900)]
     public class CavFleet : MonoBehaviour
     {
-        [SerializeField, Range(0, 10), Tooltip("Number of self driving traffic cars. 0 = off.")]
+        [SerializeField, Range(0, 40), Tooltip("Number of self driving traffic cars. 0 = off.")]
         int _cavCount = 0;
         [SerializeField] string _stateTopic = "/cav/fleet/state";
         [SerializeField] string _commandTopic = "/cav/fleet/cmd";
@@ -70,6 +70,7 @@ namespace CavV2X
         ISubscription<std_msgs.msg.String> _subscription;
         NpcVehicleSimulator _simulator;
         Slot[] _slots;
+        readonly HashSet<uint> _human = new HashSet<uint>();        // appeared while every slot was taken, or no car
         bool _failed;
         double _nextPublish;
 
@@ -143,19 +144,30 @@ namespace CavV2X
             }
         }
 
-        // Deterministic for a traffic seed: the oldest cars fill the slots; a slot is refilled when its car despawns.
+        // Deterministic for a traffic seed: a car that appears while a slot is free is self driving, any other
+        // vehicle is human driven, both for life. So the number of self driving cars stays at _cavCount and
+        // a human driven (perhaps silent or attacking) car never turns into a self driving one.
         void FillSlots()
         {
             foreach (var slot in _slots)
+                if (slot.State != null && (slot.State.Vehicle == null || slot.State.ShouldDespawn))
+                {
+                    slot.State = null;
+                    slot.Command = null;
+                    slot.On = false;
+                }
+            foreach (var s in _simulator.VehicleStates)
             {
-                if (slot.State != null && slot.State.Vehicle != null && !slot.State.ShouldDespawn)
+                if (s.Vehicle == null || s.ShouldDespawn || _human.Contains(s.Vehicle.Id) || _slots.Any(x => x.State == s))
                     continue;
-                slot.State = _simulator.VehicleStates.FirstOrDefault(s =>
-                    s.Vehicle != null && !s.ShouldDespawn && IsCar(s.Vehicle.name) && _slots.All(o => o.State != s));
-                slot.Command = null;
-                slot.On = false;
-                if (slot.State != null)
-                    slot.Speed = slot.State.Speed;
+                var free = IsCar(s.Vehicle.name) ? Array.Find(_slots, x => x.State == null) : null;
+                if (free == null)
+                {
+                    _human.Add(s.Vehicle.Id);
+                    continue;
+                }
+                free.State = s;
+                free.Speed = s.Speed;
             }
         }
 

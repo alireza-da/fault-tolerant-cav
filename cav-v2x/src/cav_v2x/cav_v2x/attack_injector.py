@@ -52,7 +52,9 @@ class AttackInjector(Node):
             ("receivers", ["ego"]),         # equivocation targets; keep equal to the channel's receivers.
                                             # "*" = every station heard in the last second
             ("history_s", 10.0),
-            ("fleet_topic", FLEET_TOPIC),   # self driving cars are victims: never picked by attacker_fraction
+            ("attack_cavs", False),         # whether attacker_fraction may pick self driving cars: they then
+                                            # drive honestly but send false messages (compromised V2X unit)
+            ("fleet_topic", FLEET_TOPIC),
             ("seed", 0),
         ])
         cfg = {x.name: x.value for x in p}
@@ -70,7 +72,7 @@ class AttackInjector(Node):
         self._seed = cfg["seed"]
         self._attack = None if cfg["attack"] in ("", "none") else make_attack(
             cfg["attack"], self._params, random.Random(f"{self._seed}:attack"))
-        self._cavs = set()
+        self._cavs, self._attack_cavs = set(), cfg["attack_cavs"]
         self._explicit = {parse_station_name(n) for n in cfg["attackers"] if n}
         self._fraction = cfg["attacker_fraction"]
         self._start_after = cfg["start_after_s"]
@@ -100,7 +102,7 @@ class AttackInjector(Node):
             return False
         if sid in self._explicit:
             return True
-        return split_station_id(sid)[0] == KIND_NPC and sid not in self._cavs and \
+        return split_station_id(sid)[0] == KIND_NPC and (self._attack_cavs or sid not in self._cavs) and \
             random.Random(f"{self._seed}:{sid}").random() < self._fraction
 
     def _on_tx(self, tx: V2xTransmission):

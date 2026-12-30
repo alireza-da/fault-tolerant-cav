@@ -10,6 +10,7 @@
 cavs: number of self driving traffic cars besides the ego, one cav_app process each. Keep it equal
 to _cavCount of CavFleet in the scene (tools/run_experiment.sh CAVS=5 sets both). With cavs > 0
 every station is a receiver. silent_fraction: share of human driven cars without V2X.
+attack_cavs:=true lets attacker_fraction pick self driving cars too, not only human driven ones.
 sensor:=true gives the ego and the CAVs an on-board sensor, without which a silent car crossing
 their path is invisible to them.
 
@@ -54,6 +55,7 @@ def generate_launch_description():
     attack_overrides = {
         "attack": LaunchConfiguration("attack"),
         "attacker_fraction": ParameterValue(LaunchConfiguration("attacker_fraction"), value_type=float),
+        "attack_cavs": ParameterValue(LaunchConfiguration("attack_cavs"), value_type=bool),
     }
     sensor = {"use_sensor": ParameterValue(LaunchConfiguration("sensor"), value_type=bool),
               # Waiting cars move up to the zone only in mixed traffic; off reproduces the older batches.
@@ -85,6 +87,7 @@ def generate_launch_description():
         DeclareLaunchArgument("ego_app", default_value="true"),
         DeclareLaunchArgument("cavs", default_value="0"),
         DeclareLaunchArgument("silent_fraction", default_value="0.0"),
+        DeclareLaunchArgument("attack_cavs", default_value="false"),
         DeclareLaunchArgument("sensor", default_value="false"),
         Node(package="cav_v2x", executable="obu_emulator", name="obu_emulator",
              parameters=[config, common, {"tx_topic": "/v2x/obu"}, traffic], output="screen"),

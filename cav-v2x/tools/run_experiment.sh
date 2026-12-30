@@ -9,8 +9,10 @@
 #                       PREFIX=c5w ATTACKS=none FRACS=0.0 TAG=status CFG=/ws/src/cav_v2x/config/experiments/status_only.yaml tools/run_experiment.sh
 #   5D attacked (d5_*): PREFIX=d5 tools/run_experiment.sh
 #   5D lures (l5_*):    PREFIX=l5 ATTACKS="intent_shift const_speed_offset" FRACS=1.0 CFG=/ws/src/cav_v2x/config/experiments/lure_speed.yaml tools/run_experiment.sh
-#   Mixed traffic:      CAVS=5 SILENT=0.3 SENSOR=true PREFIX=m6 ... (self driving traffic cars; share of human driven
-#                       cars without V2X; all off by default, which is the setup of every batch above)
+#   Mixed traffic:      VEHICLES=19 CAVS=13 SILENT=0.5 SENSOR=true ATTACK_CAVS=true PREFIX=m6 ...
+#                       traffic vehicles; self driving ones among them (plus the ego); share of the human driven
+#                       ones without V2X; on-board sensor; attackers may be self driving cars.
+#                       Defaults 30 / 0 / 0 / false / false are the setup of every batch above.
 #
 # Then: ./dev.sh python3 tools/check_closed_loop.py bags/${PREFIX}_*
 #
@@ -22,11 +24,12 @@ CONTAINER=cav_run_$$          # only this runner's own container is stopped at t
 SCENE=Assets/Awsim/Scenes/AutowareSimulationURPDense.unity; DUR=${DUR:-300}
 SEED_LINE=$(grep -n "^  _seed: " "$W/../$SCENE" | cut -d: -f1)        # TrafficSimulator seed
 CAV_LINE=$(grep -n "^  _cavCount: " "$W/../$SCENE" | cut -d: -f1)      # CavFleet: self driving traffic cars
+MAX_LINE=$(grep -n "^  _maxVehicleCount: " "$W/../$SCENE" | cut -d: -f1)
 cd "$W/.."
 set_seed() {    # edit the scene file while another scene is open, so Unity reloads it
   $B stop >/dev/null; sleep 2
   $B open_scene '{"path":"Assets/Awsim/Scenes/AutowareSimulationURPDemo.unity"}' >/dev/null
-  sed -i "${SEED_LINE}s/  _seed: .*/  _seed: $1/; ${CAV_LINE}s/  _cavCount: .*/  _cavCount: ${2:-0}/" $SCENE
+  sed -i "${SEED_LINE}s/  _seed: .*/  _seed: $1/; ${CAV_LINE}s/  _cavCount: .*/  _cavCount: ${2:-0}/; ${MAX_LINE}s/  _maxVehicleCount: .*/  _maxVehicleCount: ${3:-30}/" $SCENE
   $B open_scene "{\"path\":\"$SCENE\"}" >/dev/null
 }
 for seed in ${SEEDS:-1 2 3 4}; do
@@ -36,11 +39,11 @@ for seed in ${SEEDS:-1 2 3 4}; do
       [ "$free" -lt 3 ] && { echo "STOP: only ${free} GB free"; break 3; }
       name=${PREFIX:-run}_seed${seed}_${TAG:-${atk}_${frac}}
       [ -d $W/bags/$name ] && { echo "skip $name (exists)"; continue; }
-      set_seed $seed ${CAVS:-0}
+      set_seed $seed ${CAVS:-0} ${VEHICLES:-30}
       $B play >/dev/null; for i in $(seq 1 60); do $B status 2>/dev/null | grep -q '"is_playing": true' && break; sleep 1; done; sleep 3
       before=$(ls $W/bags)
       ( sleep $DUR; docker stop $CONTAINER >/dev/null ) &
-      (cd $W && CAV_CONTAINER=$CONTAINER ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} sensor:=${SENSOR:-false} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
+      (cd $W && CAV_CONTAINER=$CONTAINER ./dev.sh "ros2 launch cav_v2x testbed.launch.py record:=true attack:=$atk attacker_fraction:=$frac cavs:=${CAVS:-0} silent_fraction:=${SILENT:-0.0} sensor:=${SENSOR:-false} attack_cavs:=${ATTACK_CAVS:-false} ${CFG:+config:=$CFG}" > /tmp/$name.log 2>&1)
       wait
       new=$(comm -13 <(echo "$before") <(ls $W/bags) | head -1)
       [ -n "$new" ] && mv $W/bags/$new $W/bags/$name
